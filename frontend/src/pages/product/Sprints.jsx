@@ -1,15 +1,14 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import {
   DndContext, DragOverlay, KeyboardSensor, PointerSensor, pointerWithin, rectIntersection, useDraggable, useDroppable,
   useSensor, useSensors,
 } from '@dnd-kit/core'
 import {
-  ActionIcon, Alert, Badge, Button, Card, Drawer, Grid, Group, Menu, Modal, NumberInput, Progress, Radio, SegmentedControl,
-  Select, SimpleGrid, Stack, Text, TextInput, Textarea, Tooltip,
+  ActionIcon, Alert, Badge, Button, Card, Drawer, Grid, Group, Modal, Progress, SegmentedControl, Select, SimpleGrid, Stack,
+  Text, Tooltip,
 } from '@mantine/core'
-import { DatePickerInput } from '@mantine/dates'
 import { Icon } from '../../components/Icon.jsx'
 import { FeatureProperties } from '../../components/FeatureProperties.jsx'
 import { Empty, PageHeader, PageLoader } from '../../components/ui.jsx'
@@ -17,7 +16,7 @@ import { useData } from '../../data/useData.js'
 import { useApi } from '../../data/useApi.js'
 import { api } from '../../lib/api.js'
 import { getUser } from '../../lib/auth.js'
-import { notifyError, notifySuccess, useAction } from '../../lib/feedback.jsx'
+import { notifyError, notifySuccess } from '../../lib/feedback.jsx'
 import { formatRange } from '../../lib/format.js'
 import { can, featureFlow, featureStatus, sprintState } from '../../lib/labels.js'
 import { useProduct } from '../../lib/useProduct.js'
@@ -127,7 +126,7 @@ function Board({ items, myTeamName, onOpen, onMove }) {
   )
 }
 
-function Planning({ sprint, productId, canPlan, canManage, onStart }) {
+function Planning({ sprint, productId, canPlan, onCommittedChange }) {
   const planApi = useApi(`/products/${productId}/sprints/${sprint.id}`)
   const [plan, setPlan] = useState(null)
   const [pending, setPending] = useState(null)
@@ -150,7 +149,9 @@ function Planning({ sprint, productId, canPlan, canManage, onStart }) {
   async function add(feature, confirm = false) {
     setSaving(true)
     try {
-      setPlan(await api(path, { method: 'POST', body: { featureId: Number(feature.id), confirm } }))
+      const updated = await api(path, { method: 'POST', body: { featureId: Number(feature.id), confirm } })
+      setPlan(updated)
+      onCommittedChange(updated.committed)
       setPending(null)
       notifySuccess(`"${feature.title}" adicionada ao ${sprint.name}.`)
     } catch (error) {
@@ -163,7 +164,9 @@ function Planning({ sprint, productId, canPlan, canManage, onStart }) {
 
   async function remove(feature) {
     try {
-      setPlan(await api(`${path}/${feature.id}`, { method: 'DELETE' }))
+      const updated = await api(`${path}/${feature.id}`, { method: 'DELETE' })
+      setPlan(updated)
+      onCommittedChange(updated.committed)
       notifySuccess(`"${feature.title}" voltou ao Product Backlog.`)
     } catch (error) {
       notifyError(error.message, 'Não foi possível retirar')
@@ -195,11 +198,6 @@ function Planning({ sprint, productId, canPlan, canManage, onStart }) {
               )}
             </Group>
           ))}
-          {canManage && (
-            <Group justify="flex-end" p="md" style={{ borderTop: '1px solid var(--ws-border)' }}>
-              <Button leftSection={<Icon name="play_arrow" size={18} />} disabled={!data.features.length} onClick={onStart}>Iniciar sprint</Button>
-            </Group>
-          )}
         </Card>
       </Grid.Col>
       <Grid.Col span={{ base: 12, md: 5 }}>
@@ -270,70 +268,7 @@ function Summary({ sprint, summary, base }) {
   )
 }
 
-function SprintForm({ onClose, sprint, onSave }) {
-  const [form, setForm] = useState(sprint ?? { name: 'Sprint 16', goal: '', capacity: 40 })
-  const [dates, setDates] = useState(sprint ? [sprint.start, sprint.end] : [null, null])
-  const [errors, setErrors] = useState({})
-  const [run, loading] = useAction()
-
-  function save() {
-    const err = {}
-    if (!form.name.trim()) err.name = 'Indica o nome'
-    if (!dates[0] || !dates[1]) err.dates = 'Escolhe o início e o fim'
-    if (!form.capacity || form.capacity < 1) err.capacity = 'Indica a capacidade em story points'
-    setErrors(err)
-    if (Object.keys(err).length) return
-    run(sprint ? 'Sprint atualizado.' : `${form.name} criado. Já podes planear o Sprint Backlog.`, () => { onSave({ ...form, start: dates[0], end: dates[1] }); onClose() })
-  }
-
-  return (
-    <Modal opened onClose={onClose} title={sprint ? `Editar ${sprint.name}` : 'Novo sprint'}>
-      <Stack>
-        <TextInput label="Nome" withAsterisk value={form.name} error={errors.name} onChange={(e) => setForm({ ...form, name: e.currentTarget.value })} />
-        <DatePickerInput type="range" label="Datas" withAsterisk locale="pt" valueFormat="D MMM YYYY" value={dates} onChange={setDates}
-          error={errors.dates} placeholder="Início – fim" />
-        <NumberInput label="Capacidade da equipa" description="Story points que a equipa consegue entregar" suffix=" pts" min={1}
-          value={form.capacity} error={errors.capacity} onChange={(v) => setForm({ ...form, capacity: v })} />
-        <Textarea label="Objetivo do sprint" autosize minRows={2} value={form.goal} onChange={(e) => setForm({ ...form, goal: e.currentTarget.value })} />
-        <Group justify="flex-end">
-          <Button variant="default" onClick={onClose}>Cancelar</Button>
-          <Button loading={loading} onClick={save}>{sprint ? 'Guardar' : 'Criar sprint'}</Button>
-        </Group>
-      </Stack>
-    </Modal>
-  )
-}
-
-function CloseSprint({ onClose, sprint, items, nextName, onConfirm }) {
-  const [target, setTarget] = useState('next')
-  const [run, loading] = useAction()
-  const unfinished = items.filter((i) => i.status !== 'done')
-  const donePts = items.filter((i) => i.status === 'done').reduce((s, i) => s + (i.storyPoints ?? 0), 0)
-  return (
-    <Modal opened onClose={onClose} title={`Fechar ${sprint.name}`}>
-      <Stack>
-        <Text size="sm">{donePts} de {sprint.committed} story points concluídos. {unfinished.length} funcionalidades ficaram por terminar.</Text>
-        {unfinished.length > 0 && (
-          <Radio.Group label="O que fazer ao trabalho por terminar?" value={target} onChange={setTarget}>
-            <Stack gap="xs" mt="xs">
-              <Radio value="next" label={`Passar para o ${nextName}`} />
-              <Radio value="backlog" label="Devolver ao Product Backlog" />
-            </Stack>
-          </Radio.Group>
-        )}
-        <Group justify="flex-end">
-          <Button variant="default" onClick={onClose}>Cancelar</Button>
-          <Button loading={loading} onClick={() => run(`${sprint.name} fechado. ${unfinished.length ? (target === 'next' ? `Trabalho por terminar passou para o ${nextName}.` : 'Trabalho por terminar voltou ao backlog.') : ''}`, onConfirm)}>
-            Fechar sprint
-          </Button>
-        </Group>
-      </Stack>
-    </Modal>
-  )
-}
-
 export default function Sprints() {
-  const [params, setParams] = useSearchParams()
   const { role, base, product, productId } = useProduct()
   const { data, loading } = useData((s) => ({ summary: s.sprintSummary }))
   const sprintsApi = useApi(`/products/${productId}/sprints`)
@@ -343,8 +278,6 @@ export default function Sprints() {
   const [selected, setSelected] = useState(null)
   const [items, setItems] = useState(null)
   const [quick, setQuick] = useState(null)
-  const [form, setForm] = useState(params.get('criar') === 'sprint' ? 'new' : null)
-  const [closing, setClosing] = useState(false)
 
   if (loading || boardApi.loading || sprintsApi.loading) return <PageLoader rows={1} />
 
@@ -362,13 +295,6 @@ export default function Sprints() {
   const sprint = list.find((s) => s.id === selected) ?? list.find((s) => s.state === 'ativo') ?? list[0]
   const boardItems = items ?? (isNew ? [] : boardApi.data.features)
   const myTeamName = boardItems.find((i) => i.teamId === boardApi.data?.myTeamId)?.teamName
-  const canManage = can(role, 'sprints')
-  const next = list.find((s) => s.state === 'planeado')
-
-  function closeForm() {
-    setForm(null)
-    if (params.get('criar')) setParams({}, { replace: true })
-  }
 
   function openQuick(item) {
     setQuick({ ...item, team: item.teamName, assignee: item.assigneeId, canChangeStatus: item.canMove, sprint: sprint.name })
@@ -385,28 +311,13 @@ export default function Sprints() {
     }
   }
 
-  const sprintForm = form && (
-    <SprintForm onClose={closeForm} sprint={form === 'edit' ? sprint : null}
-      onSave={(values) => {
-        if (form === 'edit') setSprints(list.map((s) => (s.id === sprint.id ? { ...s, ...values } : s)))
-        else {
-          setSprints([{ ...values, id: 's16', state: 'planeado', committed: 0 }, ...list])
-          setSelected('s16')
-        }
-      }} />
-  )
-
   if (!sprint) {
     return (
       <>
         <PageHeader title="Sprints" description="Iterações de trabalho da equipa, com objetivo, datas e capacidade." />
         <Card>
-          <Empty icon="view_kanban" title="Ainda não existem sprints"
-            description={canManage ? 'Cria o primeiro sprint. O Product Manager escolhe depois o trabalho que entra nele.' : 'O primeiro sprint é criado pelo Project Manager (Scrum Master).'}>
-            {canManage && <Button leftSection={<Icon name="add" size={18} />} onClick={() => setForm('new')}>Criar sprint</Button>}
-          </Empty>
+          <Empty icon="view_kanban" title="Ainda não existem sprints" description="Os sprints deste produto vão aparecer aqui." />
         </Card>
-        {sprintForm}
       </>
     )
   }
@@ -431,35 +342,14 @@ export default function Sprints() {
           </Group>
         }
         description={`${formatRange(sprint.start, sprint.end)} · Objetivo: ${sprint.goal || 'por definir'}`}
-        actions={canManage && (
-          <>
-            <Menu position="bottom-end">
-              <Menu.Target>
-                <ActionIcon variant="default" size="lg" aria-label="Ações do sprint"><Icon name="more_horiz" size={20} /></ActionIcon>
-              </Menu.Target>
-              <Menu.Dropdown>
-                <Menu.Item leftSection={<Icon name="edit" size={18} />} onClick={() => setForm('edit')}>Editar sprint</Menu.Item>
-                {sprint.state === 'ativo' && (
-                  <Menu.Item leftSection={<Icon name="flag" size={18} />} onClick={() => setClosing(true)}>Fechar sprint</Menu.Item>
-                )}
-              </Menu.Dropdown>
-            </Menu>
-            <Button leftSection={<Icon name="add" size={18} />} onClick={() => setForm('new')}>Novo sprint</Button>
-          </>
-        )}
       />
 
       {sprint.state === 'ativo' && (
         <Board items={boardItems} myTeamName={myTeamName} onOpen={openQuick} onMove={moveFeature} />
       )}
       {sprint.state === 'planeado' && (
-        <Planning key={sprint.id} sprint={sprint} productId={productId}
-          canPlan={can(role, 'sprintPlan')} canManage={canManage}
-          onStart={() => {
-            if (list.some((s) => s.state === 'ativo')) return notifyError('Fecha o sprint ativo antes de iniciar outro.', 'Já existe um sprint ativo')
-            setSprints(list.map((s) => (s.id === sprint.id ? { ...s, state: 'ativo' } : s)))
-            notifySuccess(`${sprint.name} iniciado.`)
-          }} />
+        <Planning key={sprint.id} sprint={sprint} productId={productId} canPlan={can(role, 'sprintPlan')}
+          onCommittedChange={(committed) => setSprints(list.map((s) => (s.id === sprint.id ? { ...s, committed } : s)))} />
       )}
       {sprint.state === 'concluido' && <Summary sprint={sprint} summary={data.summary} base={base} />}
 
@@ -476,16 +366,6 @@ export default function Sprints() {
           </Stack>
         )}
       </Drawer>
-
-      {sprintForm}
-      {closing && (
-        <CloseSprint onClose={() => setClosing(false)} sprint={sprint} items={boardItems} nextName={next?.name ?? 'próximo sprint'}
-          onConfirm={() => {
-            setSprints(list.map((s) => (s.id === sprint.id ? { ...s, state: 'concluido', done: 20 } : s)))
-            setClosing(false)
-            if (next) setSelected(next.id)
-          }} />
-      )}
     </>
   )
 }

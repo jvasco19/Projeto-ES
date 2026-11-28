@@ -22,6 +22,9 @@ async function findFeatureOr404(productId, rawFeatureId) {
 }
 
 function ensurePlanned(sprint) {
+    if (sprint.state === 'closed') {
+        throw new HttpError(409, `O ${sprint.name} já terminou.`);
+    }
     if (sprint.state !== 'planned') {
         throw new HttpError(409, `O ${sprint.name} já começou. Só podes planear um sprint que ainda não começou.`);
     }
@@ -45,7 +48,7 @@ export async function addFeature(productId, rawSprintId, data = {}) {
     if (feature.sprintId === sprint.id) {
         throw new HttpError(409, `"${feature.title}" já está no ${sprint.name}`, 'featureId');
     }
-    if (feature.sprintId) {
+    if (feature.sprintId && !feature.sprintClosed) {
         throw new HttpError(409, `"${feature.title}" já está no ${feature.sprintName}. Retira-a desse sprint primeiro.`, 'featureId');
     }
     if (feature.status === 'done') {

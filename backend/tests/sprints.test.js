@@ -23,9 +23,9 @@ describe('Planeamento do sprint', () => {
             expect(res.status).toBe(200);
             expect(res.body.map((s) => s.name)).toEqual(['Sprint 13', 'Sprint 14', 'Sprint 15']);
             expect(res.body.map((s) => s.state)).toEqual(['closed', 'active', 'planned']);
-            expect(res.body.map((s) => s.committed)).toEqual([13, 39, 21]);
+            expect(res.body.map((s) => s.committed)).toEqual([15, 39, 21]);
             expect(res.body[2].capacity).toBe(40);
-            expect(res.body[2].startDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+            expect(res.body[2].startDate.split('-').map((p) => p.length)).toEqual([4, 2, 2]);
         });
 
         it('um developer também vê os sprints', async () => {
@@ -124,6 +124,7 @@ describe('Planeamento do sprint', () => {
             expect(active.status).toBe(409);
             const closed = await as(pm).post(`${sprint('Sprint 13')}/features`).send({ featureId: 10 });
             expect(closed.status).toBe(409);
+            expect(closed.body.error).toBe('O Sprint 13 já terminou.');
         });
 
         it('uma funcionalidade que não existe dá 404 e sem funcionalidade dá 400', async () => {
@@ -164,6 +165,22 @@ describe('Planeamento do sprint', () => {
         it('um developer não retira funcionalidades do sprint', async () => {
             const res = await as(developer).delete(`${sprint('Sprint 15')}/features/6`);
             expect(res.status).toBe(403);
+        });
+    });
+
+    describe('Sprint que já terminou', () => {
+        it('uma funcionalidade por acabar pode passar para o sprint seguinte', async () => {
+            const res = await as(pm).post(`${sprint('Sprint 15')}/features`).send({ featureId: 7 });
+            expect(res.status).toBe(200);
+            expect(ids(res.body.features)).toContain(7);
+            const closed = await as(pm).get(sprint('Sprint 13'));
+            expect(ids(closed.body.features)).not.toContain(7);
+        });
+
+        it('não se retiram funcionalidades de um sprint que já terminou', async () => {
+            const res = await as(pm).delete(`${sprint('Sprint 13')}/features/1`);
+            expect(res.status).toBe(409);
+            expect(res.body.error).toBe('O Sprint 13 já terminou.');
         });
     });
 });

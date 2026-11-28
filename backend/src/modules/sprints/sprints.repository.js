@@ -68,7 +68,8 @@ export async function findFeature(productId, featureId) {
         `SELECT f.id, f.title, f.status,
                 f.story_points AS "storyPoints",
                 f.sprint_id    AS "sprintId",
-                s.name         AS "sprintName"
+                s.name         AS "sprintName",
+                COALESCE(CURRENT_DATE > s.end_date, false) AS "sprintClosed"
            FROM features f
            LEFT JOIN sprints s ON s.id = f.sprint_id
           WHERE f.id = $1 AND f.product_id = $2`,

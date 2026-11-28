@@ -12,6 +12,7 @@ SET sprint_id = s.id
 FROM (VALUES
   ('Pesquisa global',                     'Sprint 13'),
   ('Histórico de atividade do cliente',   'Sprint 13'),
+  ('Ordenar listas por data de atualização', 'Sprint 13'),
   ('Exportação de relatórios para Excel', 'Sprint 14'),
   ('Notificações por email',              'Sprint 14'),
   ('API de exportação de dados',          'Sprint 14'),
