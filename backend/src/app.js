@@ -12,6 +12,8 @@ import { teamsRouter } from './modules/teams/teams.routes.js';
 import { membersRouter } from './modules/members/members.routes.js';
 import { storiesRouter } from './modules/stories/stories.routes.js';
 import { featuresRouter } from './modules/features/features.routes.js';
+import { sprintsRouter } from './modules/sprints/sprints.routes.js';
+
 
 export const app = express();
 
@@ -38,6 +40,7 @@ app.use('/api', triageRouter);
 app.use('/api', membersRouter);
 app.use('/api', storiesRouter);
 app.use('/api', featuresRouter);
+app.use('/api', sprintsRouter);
 
 app.use((req, res) => {
   res.status(404).json({error: 'Rota não encontrada', field: null});

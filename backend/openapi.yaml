@@ -16,6 +16,7 @@ tags:
   - name: Equipas
   - name: Membros
   - name: Funcionalidades
+  - name: Sprints
 
 paths:
   /health:
@@ -1567,6 +1568,168 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
+  /products/{productId}/sprints:
+    get:
+      tags: [Sprints]
+      summary: Lista os sprints do produto
+      description: >
+        Os sprints por data de início, com o estado calculado pelas datas (planned, active
+        ou closed) e os story points já comprometidos em cada um.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      responses:
+        '200':
+          description: Sprints do produto
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Sprint'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotTeamMember'
+        '404':
+          $ref: '#/components/responses/ProductNotFound'
+
+  /products/{productId}/sprints/{sprintId}:
+    get:
+      tags: [Sprints]
+      summary: Sprint Backlog de um sprint
+      description: >
+        Os dados do sprint, as funcionalidades que já fazem parte dele e os candidatos:
+        as funcionalidades do produto que não estão concluídas nem neste sprint, com o nome
+        do sprint onde já estiverem.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/SprintId'
+      responses:
+        '200':
+          description: Sprint Backlog
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SprintBacklog'
+        '400':
+          $ref: '#/components/responses/InvalidSprintId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotTeamMember'
+        '404':
+          $ref: '#/components/responses/SprintNotFound'
+
+  /products/{productId}/sprints/{sprintId}/features:
+    post:
+      tags: [Sprints]
+      summary: Associa uma funcionalidade ao sprint planeado
+      description: >
+        Só para o Product Manager e só num sprint que ainda não começou. A funcionalidade
+        não pode estar noutro sprint, não pode estar concluída e tem de ter story points.
+        Se o total passar a capacidade do sprint, só guarda com confirm a true.
+        Devolve o Sprint Backlog atualizado.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/SprintId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddSprintFeatureInput'
+      responses:
+        '200':
+          description: Funcionalidade associada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SprintBacklog'
+        '400':
+          description: Id inválido, funcionalidade concluída ou sem story points
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Estima os story points da funcionalidade antes de a pores no sprint
+                field: featureId
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotSprintPlanner'
+        '404':
+          description: O sprint ou a funcionalidade não existem neste produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Funcionalidade não encontrada
+                field: null
+        '409':
+          description: >
+            A funcionalidade já está noutro sprint (field featureId), o sprint já começou,
+            ou a capacidade é ultrapassada sem confirmação (field confirm)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                outroSprint:
+                  summary: Já está noutro sprint
+                  value:
+                    error: '"Exportação de relatórios para Excel" já está no Sprint 14. Retira-a desse sprint primeiro.'
+                    field: featureId
+                capacidade:
+                  summary: Capacidade ultrapassada
+                  value:
+                    error: Com "Aplicação móvel offline" o Sprint 15 fica com 58 de 40 pontos. Confirma para guardar mesmo assim.
+                    field: confirm
+
+  /products/{productId}/sprints/{sprintId}/features/{featureId}:
+    delete:
+      tags: [Sprints]
+      summary: Retira uma funcionalidade do sprint planeado
+      description: >
+        Só para o Product Manager e só num sprint que ainda não começou. A funcionalidade
+        volta ao Product Backlog. Devolve o Sprint Backlog atualizado.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/SprintId'
+        - $ref: '#/components/parameters/FeatureId'
+      responses:
+        '200':
+          description: Funcionalidade retirada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SprintBacklog'
+        '400':
+          $ref: '#/components/responses/InvalidSprintId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotSprintPlanner'
+        '404':
+          description: O sprint ou a funcionalidade não existem, ou a funcionalidade não está neste sprint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: '"Aplicação móvel offline" não está no Sprint 15'
+                field: null
+        '409':
+          description: O sprint já começou
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: O Sprint 14 já começou. Só podes planear um sprint que ainda não começou.
+                field: null
+
 # Por defeito, todos os endpoints exigem o token
 security:
   - bearerAuth: []
@@ -1604,6 +1767,13 @@ components:
       example: 8
     FeatureId:
       name: featureId
+      in: path
+      required: true
+      schema:
+        type: integer
+      example: 3
+    SprintId:
+      name: sprintId
       in: path
       required: true
       schema:
@@ -1706,6 +1876,33 @@ components:
             $ref: '#/components/schemas/Error'
           example:
             error: Funcionalidade não encontrada
+            field: null
+    InvalidSprintId:
+      description: Id do sprint ou da funcionalidade inválido
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Id inválido
+            field: sprintId
+    SprintNotFound:
+      description: O sprint não existe neste produto
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Sprint não encontrado
+            field: null
+    NotSprintPlanner:
+      description: O utilizador é membro do produto, mas não é Product Manager
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Nao tens permissao para esta acao
             field: null
   schemas:
     Error:
@@ -2583,3 +2780,115 @@ components:
           type: string
           format: date
           example: '2027-01-31'
+
+    SprintState:
+      type: string
+      description: Calculado pelas datas do sprint
+      enum: [planned, active, closed]
+
+    Sprint:
+      type: object
+      properties:
+        id:
+          type: string
+          example: '3'
+        name:
+          type: string
+          example: Sprint 15
+        goal:
+          type: string
+          nullable: true
+          example: Faturação recorrente
+        capacity:
+          type: integer
+          example: 40
+        startDate:
+          type: string
+          format: date
+          example: '2026-12-05'
+        endDate:
+          type: string
+          format: date
+          example: '2026-12-18'
+        state:
+          $ref: '#/components/schemas/SprintState'
+        committed:
+          type: integer
+          description: Soma dos story points das funcionalidades do sprint
+          example: 21
+
+    SprintFeature:
+      type: object
+      properties:
+        id:
+          type: string
+          example: '5'
+        title:
+          type: string
+          example: Faturação recorrente
+        status:
+          $ref: '#/components/schemas/FeatureStatus'
+        storyPoints:
+          type: integer
+          example: 21
+        teamName:
+          type: string
+          nullable: true
+          example: Payments
+        assigneeName:
+          type: string
+          nullable: true
+          example: Daniel Rocha
+
+    SprintCandidate:
+      type: object
+      properties:
+        id:
+          type: string
+          example: '3'
+        title:
+          type: string
+          example: Exportação de relatórios para Excel
+        status:
+          $ref: '#/components/schemas/FeatureStatus'
+        storyPoints:
+          type: integer
+          nullable: true
+          example: 8
+        sprintId:
+          type: string
+          nullable: true
+          example: '2'
+        sprintName:
+          type: string
+          nullable: true
+          description: Sprint onde a funcionalidade já está, ou null se estiver só no backlog
+          example: Sprint 14
+
+    SprintBacklog:
+      allOf:
+        - $ref: '#/components/schemas/Sprint'
+        - type: object
+          properties:
+            features:
+              type: array
+              items:
+                $ref: '#/components/schemas/SprintFeature'
+            candidates:
+              type: array
+              items:
+                $ref: '#/components/schemas/SprintCandidate'
+
+    AddSprintFeatureInput:
+      type: object
+      required: [featureId]
+      properties:
+        featureId:
+          type: integer
+          example: 6
+        confirm:
+          type: boolean
+          description: true para guardar mesmo que o sprint fique acima da capacidade
+          default: false
+      example:
+        featureId: 6
