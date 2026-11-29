@@ -741,6 +741,34 @@ paths:
         '404':
           $ref: '#/components/responses/FeatureNotFound'
 
+  /products/{productId}/features/{featureId}/dependencies:
+    get:
+      tags: [Funcionalidades]
+      summary: Dependências da funcionalidade e o que fica afetado se ela atrasar
+      description: >
+        Uma funcionalidade está atrasada quando ainda não está concluída e a data de fim
+        já passou. Devolve as funcionalidades de que esta depende, as que dependem dela
+        direta ou indiretamente (com o nível), e os sprints por terminar e as releases
+        por lançar que ficam afetados. As ligações servem para desenhar o grafo.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/FeatureId'
+      responses:
+        '200':
+          description: Dependências e impacto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeatureDependencies'
+        '400':
+          $ref: '#/components/responses/InvalidFeatureId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotTeamMember'
+        '404':
+          $ref: '#/components/responses/FeatureNotFound'
+
   /products/{productId}/features/{featureId}/status:
     patch:
       tags: [Funcionalidades]
@@ -3446,3 +3474,105 @@ components:
           example: 10
       example:
         featureId: 10
+
+    DependencyFeature:
+      type: object
+      properties:
+        id:
+          type: string
+          example: '4'
+        title:
+          type: string
+          example: API de exportação de dados
+        status:
+          $ref: '#/components/schemas/FeatureStatus'
+        endDate:
+          type: string
+          format: date
+          nullable: true
+          example: '2026-11-10'
+        late:
+          type: boolean
+          description: Ainda não está concluída e a data de fim já passou
+          example: true
+        sprintId:
+          type: string
+          nullable: true
+          example: '2'
+        sprintName:
+          type: string
+          nullable: true
+          example: Sprint 14
+        sprintClosed:
+          type: boolean
+          example: false
+        releaseId:
+          type: string
+          nullable: true
+          example: '1'
+        releaseName:
+          type: string
+          nullable: true
+          example: v3.0
+        releaseStatus:
+          $ref: '#/components/schemas/ReleaseStatus'
+
+    AffectedFeature:
+      allOf:
+        - $ref: '#/components/schemas/DependencyFeature'
+        - type: object
+          properties:
+            level:
+              type: integer
+              description: 1 se depende diretamente, 2 ou mais se depende através de outras
+              example: 1
+
+    DependencyLink:
+      type: object
+      properties:
+        featureId:
+          type: string
+          description: Funcionalidade que depende
+          example: '3'
+        dependsOnId:
+          type: string
+          description: Funcionalidade de que depende
+          example: '4'
+
+    ImpactedItem:
+      type: object
+      properties:
+        id:
+          type: string
+          example: '2'
+        name:
+          type: string
+          example: Sprint 14
+
+    FeatureDependencies:
+      type: object
+      properties:
+        feature:
+          $ref: '#/components/schemas/DependencyFeature'
+        dependsOn:
+          type: array
+          items:
+            $ref: '#/components/schemas/DependencyFeature'
+        affected:
+          type: array
+          items:
+            $ref: '#/components/schemas/AffectedFeature'
+        sprints:
+          type: array
+          description: Sprints por terminar com a funcionalidade ou alguma das afetadas
+          items:
+            $ref: '#/components/schemas/ImpactedItem'
+        releases:
+          type: array
+          description: Releases por lançar com a funcionalidade ou alguma das afetadas
+          items:
+            $ref: '#/components/schemas/ImpactedItem'
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/DependencyLink'
