@@ -224,71 +224,158 @@ function statusColor(n) {
   return featureStatus[n.status]?.color ?? 'gray'
 }
 
-function Dependencies({ feature, backlog, base }) {
+function FeatureLink({ item, base }) {
+  return (
+    <Anchor component={Link} to={`${base}/features/${item.id}`} size="sm" display="block">
+      F-{item.id} · {item.title}{item.late ? ' · atrasada' : ''}
+    </Anchor>
+  )
+}
+
+function Dependencies({ productId, featureId, base, canEdit }) {
   const scheme = useComputedColorScheme('light')
   const navigate = useNavigate()
-  const deps = feature.dependencies
-  const [edges, setEdges] = useState(deps.edges)
+  const path = `/products/${productId}/features/${featureId}/dependencies`
+  const dependenciesApi = useApi(path)
+  const [updated, setUpdated] = useState(null)
   const [choice, setChoice] = useState(null)
   const [error, setError] = useState(null)
-  const [run, loading] = useAction()
+  const [saving, setSaving] = useState(false)
 
-  const nodes = deps.nodes.map((n) => ({
-    id: n.id,
-    position: { x: n.x, y: n.y },
-    data: {
-      label: (
-        <div style={{ textAlign: 'left' }}>
-          <div style={{ fontFamily: 'var(--mantine-font-family-monospace)', fontSize: 11, opacity: 0.7 }}>{n.id}{n.late ? ' · atrasada' : ''}</div>
-          <div style={{ fontSize: 13, fontWeight: 500, marginTop: 2 }}>{n.title}</div>
-        </div>
-      ),
-    },
-    sourcePosition: 'right',
-    targetPosition: 'left',
-    style: {
-      width: 220,
-      borderRadius: 10,
-      padding: 10,
-      cursor: n.current ? 'default' : 'pointer',
-      background: 'var(--mantine-color-body)',
-      color: 'var(--mantine-color-text)',
-      border: `${n.current ? 2 : 1}px solid var(--mantine-color-${statusColor(n)}-${n.current ? 6 : 4})`,
-      boxShadow: n.current ? '0 0 0 4px var(--mantine-color-stream-light)' : 'none',
-    },
+  if (dependenciesApi.loading) return <PageLoader rows={1} />
+  if (dependenciesApi.error) {
+    return (
+      <Card>
+        <Empty icon="error" title="Não foi possível carregar as dependências" description={dependenciesApi.error.message} />
+      </Card>
+    )
+  }
+
+  const { feature, dependsOn, affected, sprints, releases, links, candidates } = updated ?? dependenciesApi.data
+  const hasNone = dependsOn.length === 0 && affected.length === 0
+  const levels = Math.max(0, ...affected.map((f) => f.level))
+  const columns = [dependsOn, [feature], ...Array.from({ length: levels }, (_, i) => affected.filter((f) => f.level === i + 1))]
+  const all = [feature, ...dependsOn, ...affected]
+  const lateUpstream = dependsOn.filter((f) => f.late)
+
+  async function add() {
+    if (!choice) return setError('Escolhe a funcionalidade de que esta depende.')
+    setSaving(true)
+    try {
+      setUpdated(await api(path, { method: 'POST', body: { dependsOnId: Number(choice) } }))
+      notifySuccess(`F-${feature.id} passa a depender de F-${choice}.`)
+      setChoice(null)
+      setError(null)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function remove(item) {
+    try {
+      setUpdated(await api(`${path}/${item.id}`, { method: 'DELETE' }))
+      notifySuccess(`F-${feature.id} já não depende de F-${item.id}.`)
+    } catch (err) {
+      notifyError(err.message, 'Não foi possível remover a dependência')
+    }
+  }
+
+  const nodes = columns.flatMap((list, column) => list.map((n, row) => {
+    const current = n.id === feature.id
+    return {
+      id: String(n.id),
+      position: { x: column * 280, y: row * 110 },
+      data: {
+        label: (
+          <div style={{ textAlign: 'left' }}>
+            <div style={{ fontFamily: 'var(--mantine-font-family-monospace)', fontSize: 11, opacity: 0.7 }}>F-{n.id}{n.late ? ' · atrasada' : ''}</div>
+            <div style={{ fontSize: 13, fontWeight: 500, marginTop: 2 }}>{n.title}</div>
+          </div>
+        ),
+      },
+      sourcePosition: 'right',
+      targetPosition: 'left',
+      style: {
+        width: 220,
+        borderRadius: 10,
+        padding: 10,
+        cursor: current ? 'default' : 'pointer',
+        background: 'var(--mantine-color-body)',
+        color: 'var(--mantine-color-text)',
+        border: `${current ? 2 : 1}px solid var(--mantine-color-${statusColor(n)}-${current ? 6 : 4})`,
+        boxShadow: current ? '0 0 0 4px var(--mantine-color-stream-light)' : 'none',
+      },
+    }
   }))
 
-  const flowEdges = edges.map((e) => {
-    const late = deps.nodes.find((n) => n.id === e.from)?.late
+  const flowEdges = links.map((l) => {
+    const late = all.find((n) => n.id === l.dependsOnId)?.late
     return {
-      id: `${e.from}-${e.to}`,
-      source: e.from,
-      target: e.to,
+      id: `${l.dependsOnId}-${l.featureId}`,
+      source: String(l.dependsOnId),
+      target: String(l.featureId),
       animated: late,
       markerEnd: { type: MarkerType.ArrowClosed },
       style: { stroke: `var(--mantine-color-${late ? 'red-5' : 'gray-5'})`, strokeWidth: 1.5 },
     }
   })
 
-  function add() {
-    if (!choice) return setError('Escolhe a funcionalidade de que esta depende.')
-    if (deps.dependents.includes(choice)) {
-      return setError(`${choice} já depende de ${feature.id}. Esta dependência criaria um ciclo e não foi guardada.`)
-    }
-    run(`${feature.id} passa a depender de ${choice}.`, () => { setEdges([...edges, { from: choice, to: feature.id }]); setChoice(null) })
-  }
+  const impact = [
+    ['Funcionalidades', affected.map((f) => <FeatureLink key={f.id} item={f} base={base} />)],
+    ['Sprints', sprints.map((s) => <Text key={s.id} size="sm">{s.name}</Text>)],
+    ['Releases', releases.map((r) => <Text key={r.id} size="sm">{r.name}</Text>)],
+  ]
 
-  function remove(edge) {
-    setEdges(edges.filter((e) => e !== edge))
-    notifySuccess(`Dependência entre ${edge.from} e ${edge.to} removida.`)
-  }
+  const manage = (
+    <Card>
+      <Text fw={600} size="sm" mb="sm">Dependências</Text>
+      <Text size="xs" c="dimmed">Depende de</Text>
+      {dependsOn.map((f) => (
+        <Group key={f.id} justify="space-between" wrap="nowrap">
+          <FeatureLink item={f} base={base} />
+          {canEdit && (
+            <ActionIcon variant="subtle" color="gray" size="sm" aria-label={`Remover dependência de F-${f.id}`} onClick={() => remove(f)}>
+              <Icon name="close" size={16} />
+            </ActionIcon>
+          )}
+        </Group>
+      ))}
+      {dependsOn.length === 0 && <Text size="sm" c="dimmed">Nenhuma funcionalidade</Text>}
+      <Text size="xs" c="dimmed" mt="sm">Dependem diretamente desta</Text>
+      {affected.filter((f) => f.level === 1).map((f) => <FeatureLink key={f.id} item={f} base={base} />)}
+      {!affected.some((f) => f.level === 1) && <Text size="sm" c="dimmed">Nenhuma funcionalidade</Text>}
+      {canEdit && (
+        <>
+          <Select mt="md" placeholder={`F-${feature.id} depende de…`} searchable value={choice}
+            data={candidates.map((c) => ({ value: String(c.id), label: `F-${c.id} · ${c.title}` }))}
+            onChange={(v) => { setChoice(v); setError(null) }} aria-label="Funcionalidade de que depende" />
+          {error && <Alert color="red" variant="light" mt="sm" icon={<Icon name="error" />}>{error}</Alert>}
+          <Button fullWidth mt="sm" variant="light" loading={saving} onClick={add}>Adicionar dependência</Button>
+        </>
+      )}
+    </Card>
+  )
 
-  const options = backlog.filter((f) => f.id !== feature.id && !edges.some((e) => e.from === f.id && e.to === feature.id))
-    .map((f) => ({ value: f.id, label: `${f.id} · ${f.title}` }))
-  const mine = edges.filter((e) => e.to === feature.id || e.from === feature.id)
+  if (hasNone) {
+    return (
+      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
+        <Card>
+          <Empty icon="hub" title="Esta funcionalidade não tem dependências" />
+        </Card>
+        {manage}
+      </SimpleGrid>
+    )
+  }
 
   return (
     <Stack gap="lg">
+      {lateUpstream.length > 0 && (
+        <Alert color="red" variant="light" icon={<Icon name="warning" />}>
+          Depende de {lateUpstream.map((f) => `F-${f.id}`).join(', ')}, que está atrasada. O atraso pode chegar a esta funcionalidade.
+        </Alert>
+      )}
       <Card padding={0} h={340} style={{ overflow: 'hidden' }}>
         <ReactFlow
           nodes={nodes}
@@ -297,45 +384,30 @@ function Dependencies({ feature, backlog, base }) {
           fitViewOptions={{ padding: 0.15 }}
           colorMode={scheme}
           nodesConnectable={false}
+          nodesDraggable={false}
           proOptions={{ hideAttribution: true }}
-          onNodeClick={(_, n) => n.id !== feature.id && navigate(`${base}/features/${n.id}`)}
+          onNodeClick={(_, n) => n.id !== String(feature.id) && navigate(`${base}/features/${n.id}`)}
         >
           <Background gap={20} size={1} />
           <Controls showInteractive={false} />
         </ReactFlow>
       </Card>
-      <Text size="xs" c="dimmed" mt={-8}>As setas apontam de uma funcionalidade para as que dependem dela. Clica num nó para o abrir.</Text>
+      <Text size="xs" c="dimmed" mt={-8}>As setas apontam de uma funcionalidade para as que dependem dela. A vermelho estão as atrasadas. Clica num nó para o abrir.</Text>
       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
         <Card>
           <Group gap="xs" mb="sm">
-            <Icon name="warning" size={18} style={{ color: 'var(--mantine-color-red-6)' }} />
-            <Text fw={600} size="sm">Afetado pelo atraso de F-302</Text>
+            <Icon name="warning" size={18} style={{ color: `var(--mantine-color-${feature.late ? 'red' : 'yellow'}-6)` }} />
+            <Text fw={600} size="sm">{feature.late ? 'Afetado pelo atraso desta funcionalidade' : 'Afetado se esta funcionalidade atrasar'}</Text>
           </Group>
-          {[['Funcionalidades', deps.affected.features], ['Sprints', deps.affected.sprints], ['Releases', deps.affected.releases]].map(([label, list]) => (
+          {feature.late && <Text size="xs" c="dimmed">A data de fim era {formatDate(feature.endDate)}.</Text>}
+          {impact.map(([label, list]) => (
             <div key={label} style={{ marginTop: 10 }}>
               <Text size="xs" c="dimmed">{label}</Text>
-              {list.map((x) => <Text key={x} size="sm">{x}</Text>)}
+              {list.length > 0 ? list : <Text size="sm" c="dimmed">Nenhum</Text>}
             </div>
           ))}
         </Card>
-        <Card>
-          <Text fw={600} size="sm" mb="sm">Dependências</Text>
-          <Stack gap={6} mb="md">
-            {mine.map((e) => (
-              <Group key={`${e.from}-${e.to}`} justify="space-between" wrap="nowrap">
-                <Text size="sm">{e.to === feature.id ? `Depende de ${e.from}` : `${e.to} depende desta`}</Text>
-                <ActionIcon variant="subtle" color="gray" size="sm" aria-label="Remover dependência" onClick={() => remove(e)}>
-                  <Icon name="close" size={16} />
-                </ActionIcon>
-              </Group>
-            ))}
-            {mine.length === 0 && <Text size="sm" c="dimmed">Esta funcionalidade não tem dependências.</Text>}
-          </Stack>
-          <Select placeholder={`${feature.id} depende de…`} data={options} searchable value={choice}
-            onChange={(v) => { setChoice(v); setError(null) }} aria-label="Funcionalidade de que depende" />
-          {error && <Alert color="red" variant="light" mt="sm" icon={<Icon name="error" />}>{error}</Alert>}
-          <Button fullWidth mt="sm" variant="light" loading={loading} onClick={add}>Adicionar dependência</Button>
-        </Card>
+        {manage}
       </SimpleGrid>
     </Stack>
   )
@@ -539,9 +611,7 @@ export default function FeatureDetail() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const { role, base, productId } = useProduct()
-  const { data, loading } = useData((s) => ({
-    detail: s.featureDetail, backlog: s.backlog,
-  }))
+  const { data, loading } = useData((s) => ({ detail: s.featureDetail }))
   const featureApi = useApi(`/products/${productId}/features/${featureId}`)
 
   const storyPath = `/products/${productId}/features/${featureId}/story`
@@ -669,7 +739,7 @@ export default function FeatureDetail() {
             </Tabs.List>
             <Tabs.Panel value="trace"><Traceability feature={feature} hasStory={hasStory} /></Tabs.Panel>
             <Tabs.Panel value="story"><StoryTab feature={feature} storyData={storyData} editable={can(role, 'story')} send={sendStory} /></Tabs.Panel>
-            <Tabs.Panel value="deps"><Dependencies feature={feature} backlog={data.backlog} base={base} /></Tabs.Panel>
+            <Tabs.Panel value="deps"><Dependencies productId={productId} featureId={featureId} base={base} canEdit={can(role, 'dependencies')} /></Tabs.Panel>
             <Tabs.Panel value="talk"><Discussion feature={feature} canDecide={can(role, 'decision')} /></Tabs.Panel>
             <Tabs.Panel value="history"><History feature={feature} /></Tabs.Panel>
           </Tabs>
