@@ -1,0 +1,91 @@
+import { query } from '../../db/pool.js';
+
+const RELEASE_SELECT = `
+    SELECT r.id, r.name, r.objective, r.status,
+           to_char(r.start_date, 'YYYY-MM-DD') AS "startDate",
+           to_char(r.end_date, 'YYYY-MM-DD')   AS "endDate",
+           r.milestone_id AS "milestoneId",
+           m.name         AS "milestoneName",
+           (SELECT COUNT(*)::int FROM features f WHERE f.release_id = r.id) AS "featureCount",
+           (SELECT COUNT(*)::int FROM features f WHERE f.release_id = r.id AND f.status = 'done') AS "deliveredCount"
+      FROM releases r
+      LEFT JOIN milestones m ON m.id = r.milestone_id`;
+
+const FEATURE_SELECT = `
+    SELECT f.id, f.title, f.status,
+           f.story_points AS "storyPoints",
+           f.release_id   AS "releaseId",
+           rel.name       AS "releaseName",
+           to_char(f.start_date, 'YYYY-MM-DD') AS "startDate",
+           to_char(f.end_date, 'YYYY-MM-DD')   AS "endDate",
+           t.name         AS "teamName"
+      FROM features f
+      LEFT JOIN releases rel ON rel.id = f.release_id
+      LEFT JOIN teams t      ON t.id = f.team_id`;
+
+export async function findReleases(productId) {
+    const { rows } = await query(
+        `${RELEASE_SELECT}
+          WHERE r.product_id = $1
+          ORDER BY r.start_date NULLS LAST, r.id`,
+        [productId]
+    );
+    return rows;
+}
+
+export async function findRelease(productId, releaseId) {
+    const { rows } = await query(
+        `${RELEASE_SELECT}
+          WHERE r.product_id = $1 AND r.id = $2`,
+        [productId, releaseId]
+    );
+    return rows[0] ?? null;
+}
+
+export async function findPlannedFeatures(productId) {
+    const { rows } = await query(
+        `${FEATURE_SELECT}
+          WHERE f.product_id = $1 AND f.release_id IS NOT NULL
+          ORDER BY f.start_date NULLS LAST, f.id`,
+        [productId]
+    );
+    return rows;
+}
+
+export async function findCandidates(productId, releaseId) {
+    const { rows } = await query(
+        `${FEATURE_SELECT}
+          WHERE f.product_id = $1 AND f.release_id IS DISTINCT FROM $2
+          ORDER BY f.backlog_position NULLS LAST, f.id`,
+        [productId, releaseId]
+    );
+    return rows;
+}
+
+export async function findFeature(productId, featureId) {
+    const { rows } = await query(
+        `${FEATURE_SELECT}
+          WHERE f.product_id = $1 AND f.id = $2`,
+        [productId, featureId]
+    );
+    return rows[0] ?? null;
+}
+
+export async function addToRelease(featureId, release) {
+    await query(
+        `UPDATE features
+            SET release_id = $1,
+                start_date = COALESCE(start_date, $2::date),
+                end_date   = COALESCE(end_date, $3::date),
+                updated_at = now()
+          WHERE id = $4`,
+        [release.id, release.startDate, release.endDate, featureId]
+    );
+}
+
+export async function removeFromRelease(featureId) {
+    await query(
+        'UPDATE features SET release_id = NULL, updated_at = now() WHERE id = $1',
+        [featureId]
+    );
+}
