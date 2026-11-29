@@ -1,0 +1,323 @@
+import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import dayjs from 'dayjs'
+import { DndContext, DragOverlay, PointerSensor, pointerWithin, useDraggable, useSensor, useSensors } from '@dnd-kit/core'
+import { BarChart } from '@mantine/charts'
+import {
+  ActionIcon, Alert, Anchor, Button, Card, Drawer, Grid, Group, Progress, ScrollArea, SegmentedControl, Select, Stack, Text,
+} from '@mantine/core'
+import { Icon } from '../../components/Icon.jsx'
+import { RoadmapTimeline } from '../../components/RoadmapTimeline.jsx'
+import { ChartCard, Empty, PageHeader, PageLoader, StatusBadge } from '../../components/ui.jsx'
+import { useApi } from '../../data/useApi.js'
+import { api } from '../../lib/api.js'
+import { notifyError, notifySuccess } from '../../lib/feedback.jsx'
+import { formatDate, formatRange } from '../../lib/format.js'
+import { can } from '../../lib/labels.js'
+import { useProduct } from '../../lib/useProduct.js'
+
+const STATUS = { planned: 'planeada', in_progress: 'em_curso', done: 'concluida' }
+
+function toRelease(r) {
+  return {
+    ...r,
+    id: String(r.id),
+    status: STATUS[r.status],
+    progress: r.featureCount ? Math.round((r.deliveredCount / r.featureCount) * 100) : 0,
+    features: r.features.map((f) => ({ ...f, id: String(f.id), progress: f.status === 'done' ? 100 : 0 })),
+  }
+}
+
+function ReleaseDetail({ release, productId, base, canPlan, onChanged }) {
+  const detailApi = useApi(`/products/${productId}/releases/${release.id}`)
+  const [detail, setDetail] = useState(null)
+  const [adding, setAdding] = useState(null)
+  const [error, setError] = useState(null)
+  const [saving, setSaving] = useState(false)
+
+  if (detailApi.loading) return <PageLoader rows={1} />
+  if (detailApi.error) return <Empty icon="error" title="Não foi possível carregar a release" description={detailApi.error.message} />
+
+  const data = detail ?? detailApi.data
+  const open = canPlan && release.status !== 'concluida'
+  const path = `/products/${productId}/releases/${release.id}/features`
+  const options = data.candidates.map((f) => ({
+    value: String(f.id),
+    label: `F-${f.id} · ${f.title}${f.releaseName ? ` (${f.releaseName})` : ''}`,
+  }))
+
+  async function add() {
+    if (!adding) return setError('Escolhe uma funcionalidade.')
+    setSaving(true)
+    try {
+      const updated = await api(path, { method: 'POST', body: { featureId: Number(adding) } })
+      setDetail(updated)
+      setAdding(null)
+      setError(null)
+      notifySuccess(`Funcionalidade adicionada à release ${release.name}.`)
+      onChanged()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function remove(feature) {
+    try {
+      setDetail(await api(`${path}/${feature.id}`, { method: 'DELETE' }))
+      notifySuccess(`"${feature.title}" retirada da release ${release.name}.`)
+      onChanged()
+    } catch (err) {
+      notifyError(err.message, 'Não foi possível retirar')
+    }
+  }
+
+  return (
+    <Stack>
+      <div>
+        <Group gap="xs">
+          <Text fw={600} size="xl">{release.name}</Text>
+          <StatusBadge status={release.status} kind="release" />
+        </Group>
+        <Text size="sm" c="dimmed">{formatRange(release.startDate, release.endDate)}</Text>
+      </div>
+      <div>
+        <Text size="xs" c="dimmed">Objetivo</Text>
+        <Text size="sm">{release.objective || '—'}</Text>
+      </div>
+      {release.milestoneName && (
+        <Group gap={6}>
+          <Icon name="flag" size={16} filled style={{ color: 'var(--mantine-color-violet-6)' }} />
+          <Text size="sm">{release.milestoneName}</Text>
+        </Group>
+      )}
+      <div>
+        <Group justify="space-between" mb={6}>
+          <Text size="sm">Entregues</Text>
+          <Text size="sm" fw={500}>{data.deliveredCount} de {data.featureCount}</Text>
+        </Group>
+        <Progress value={data.featureCount ? (data.deliveredCount / data.featureCount) * 100 : 0} />
+      </div>
+
+      <Card padding={0}>
+        <Text fw={600} size="sm" p="sm">Funcionalidades ({data.features.length})</Text>
+        {data.features.map((f) => (
+          <Group key={f.id} justify="space-between" px="sm" py={8} wrap="nowrap" style={{ borderTop: '1px solid var(--ws-border)' }}>
+            <Anchor component={Link} to={`${base}/features/${f.id}`} size="sm" c="inherit" truncate>{f.title}</Anchor>
+            <Group gap={6} wrap="nowrap">
+              <StatusBadge status={f.status} kind="feature" size="sm" />
+              {open && (
+                <ActionIcon variant="subtle" color="gray" size="sm" aria-label={`Retirar ${f.title}`} onClick={() => remove(f)}>
+                  <Icon name="close" size={16} />
+                </ActionIcon>
+              )}
+            </Group>
+          </Group>
+        ))}
+        {data.features.length === 0 && <Text size="sm" c="dimmed" px="sm" pb="sm">Ainda sem funcionalidades.</Text>}
+      </Card>
+
+      {open && (
+        <Stack gap="xs">
+          <Group gap="xs" wrap="nowrap" align="flex-start">
+            <Select style={{ flex: 1 }} placeholder="Adicionar funcionalidade" searchable data={options} value={adding}
+              onChange={(v) => { setAdding(v); setError(null) }} aria-label="Adicionar funcionalidade" />
+            <Button variant="light" loading={saving} onClick={add}>Adicionar</Button>
+          </Group>
+          {error && <Alert color="red" variant="light" icon={<Icon name="error" />}>{error}</Alert>}
+        </Stack>
+      )}
+    </Stack>
+  )
+}
+
+function UnplannedItem({ feature }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: feature.id })
+  return (
+    <Card ref={setNodeRef} padding="xs" className="unplanned-item" data-dragging={isDragging} {...listeners} {...attributes}>
+      <Group gap={6} wrap="nowrap">
+        <Icon name="drag_indicator" size={16} style={{ color: 'var(--mantine-color-dimmed)' }} />
+        <div style={{ minWidth: 0 }}>
+          <Text size="sm" fw={500} truncate>{feature.title}</Text>
+          <Text size="xs" c="dimmed">F-{feature.id} · {feature.storyPoints ?? '—'} pts</Text>
+        </div>
+      </Group>
+    </Card>
+  )
+}
+
+export default function Roadmap() {
+  const navigate = useNavigate()
+  const { role, base, product, productId } = useProduct()
+  const releasesApi = useApi(`/products/${productId}/releases`)
+  const milestonesApi = useApi(`/products/${productId}/milestones`)
+  const boardApi = useApi(`/products/${productId}/board`)
+  const today = dayjs().format('YYYY-MM-DD')
+  const [releases, setReleases] = useState(null)
+  const [months, setMonths] = useState('6')
+  const [windowStart, setWindowStart] = useState(dayjs().startOf('month').subtract(2, 'month').format('YYYY-MM-DD'))
+  const [openId, setOpenId] = useState(null)
+  const [dragId, setDragId] = useState(null)
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
+
+  if (releasesApi.loading || milestonesApi.loading || boardApi.loading) return <PageLoader rows={2} />
+
+  const isNew = product?.isNew
+  const apiError = releasesApi.error ?? milestonesApi.error ?? boardApi.error
+  if (apiError && !isNew) {
+    return (
+      <Card>
+        <Empty icon="error" title="Não foi possível carregar o roadmap" description={apiError.message} />
+      </Card>
+    )
+  }
+
+  const releaseList = isNew ? [] : (releases ?? releasesApi.data).map(toRelease)
+  const milestoneList = isNew ? [] : milestonesApi.data.map((m) => ({ ...m, id: String(m.id), dateIso: m.dueDate }))
+  const planned = new Set(releaseList.flatMap((r) => r.features.map((f) => f.id)))
+  const unplanned = isNew ? [] : boardApi.data.features.filter((f) => !planned.has(String(f.id)) && f.status !== 'done')
+    .map((f) => ({ ...f, id: String(f.id) }))
+  const history = releaseList.filter((r) => r.status === 'concluida').map((r) => ({ release: r.name, entregues: r.deliveredCount }))
+  const canPlan = can(role, 'releases')
+  const open = releaseList.find((r) => r.id === openId)
+  const step = Math.max(1, Number(months) / 3)
+  const dragged = unplanned.find((f) => f.id === dragId)
+
+  async function refresh() {
+    try {
+      setReleases(await api(`/products/${productId}/releases`))
+    } catch (err) {
+      notifyError(err.message)
+    }
+  }
+
+  async function onDragEnd({ active, over }) {
+    setDragId(null)
+    if (!over) return
+    const release = releaseList.find((r) => `release:${r.id}` === over.id)
+    const feature = unplanned.find((f) => f.id === active.id)
+    if (!release || !feature) return
+    try {
+      await api(`/products/${productId}/releases/${release.id}/features`, { method: 'POST', body: { featureId: Number(feature.id) } })
+      notifySuccess(`"${feature.title}" planeada para a release ${release.name}.`)
+      refresh()
+    } catch (err) {
+      notifyError(err.message, 'Não foi possível planear')
+    }
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Roadmap"
+        description="Releases ao longo do tempo, com o objetivo de cada uma e as milestones acordadas com o cliente."
+      />
+
+      <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={(e) => setDragId(e.active.id)} onDragEnd={onDragEnd}
+        onDragCancel={() => setDragId(null)}>
+        <Grid gutter="lg" mb="lg">
+          <Grid.Col span={{ base: 12, xl: canPlan ? 9 : 12 }}>
+            <Card padding="md">
+              <Group justify="space-between" mb="md" gap="sm">
+                <Group gap={4}>
+                  <ActionIcon variant="default" aria-label="Recuar" onClick={() => setWindowStart(dayjs(windowStart).subtract(step, 'month').format('YYYY-MM-DD'))}>
+                    <Icon name="chevron_left" size={18} />
+                  </ActionIcon>
+                  <Button variant="default" size="xs" h={28}
+                    onClick={() => setWindowStart(dayjs(today).startOf('month').subtract(Math.floor(Number(months) / 3), 'month').format('YYYY-MM-DD'))}>
+                    Hoje
+                  </Button>
+                  <ActionIcon variant="default" aria-label="Avançar" onClick={() => setWindowStart(dayjs(windowStart).add(step, 'month').format('YYYY-MM-DD'))}>
+                    <Icon name="chevron_right" size={18} />
+                  </ActionIcon>
+                  <Text size="sm" fw={500} ml="xs" tt="capitalize">
+                    {dayjs(windowStart).format('MMM YYYY')} – {dayjs(windowStart).add(Number(months) - 1, 'month').format('MMM YYYY')}
+                  </Text>
+                </Group>
+                <SegmentedControl size="xs" value={months} onChange={setMonths}
+                  data={[{ value: '3', label: 'Trimestre' }, { value: '6', label: 'Semestre' }, { value: '12', label: 'Ano' }]} />
+              </Group>
+
+              {releaseList.length === 0 ? (
+                <Empty icon="timeline" title="Ainda não existem releases"
+                  description="As releases são planeadas pelo Project Manager (Scrum Master)." />
+              ) : (
+                <ScrollArea type="auto" offsetScrollbars="x">
+                  <RoadmapTimeline
+                    releases={releaseList}
+                    milestones={milestoneList}
+                    windowStart={windowStart}
+                    months={Number(months)}
+                    today={today}
+                    editable={false}
+                    onOpenRelease={(r) => setOpenId(r.id)}
+                    onOpenFeature={(f) => navigate(`${base}/features/${f.id}`)}
+                    onCommitFeature={() => {}}
+                    onEditMilestone={() => {}}
+                  />
+                </ScrollArea>
+              )}
+              <Text size="xs" c="dimmed" mt="sm">
+                {canPlan
+                  ? 'Arrasta uma funcionalidade de "Por planear" para uma release, ou clica numa release para escolher as funcionalidades.'
+                  : 'Clica numa release para ver o objetivo, ou numa funcionalidade para ver o detalhe.'}
+              </Text>
+            </Card>
+          </Grid.Col>
+
+          {canPlan && (
+            <Grid.Col span={{ base: 12, xl: 3 }}>
+              <Card padding="md" h="100%">
+                <Text fw={600}>Por planear</Text>
+                <Text size="xs" c="dimmed" mb="md">Arrasta para uma release na linha temporal.</Text>
+                <Stack gap="xs">
+                  {unplanned.map((f) => <UnplannedItem key={f.id} feature={f} />)}
+                  {unplanned.length === 0 && <Text size="sm" c="dimmed">Todas as funcionalidades têm release.</Text>}
+                </Stack>
+              </Card>
+            </Grid.Col>
+          )}
+        </Grid>
+        {createPortal(
+          <DragOverlay dropAnimation={null}>
+            {dragged ? <Card padding="xs" shadow="lg" w={220}><Text size="sm" fw={500} truncate>{dragged.title}</Text></Card> : null}
+          </DragOverlay>,
+          document.body,
+        )}
+      </DndContext>
+
+      <Grid gutter="lg">
+        <Grid.Col span={{ base: 12, md: 5 }}>
+          <Card padding={0}>
+            <Text fw={600} p="md" pb="xs">Milestones</Text>
+            {milestoneList.map((ms) => (
+              <Group key={ms.id} px="md" py="sm" wrap="nowrap" style={{ borderTop: '1px solid var(--ws-border)' }}>
+                <div style={{ minWidth: 0 }}>
+                  <Text size="sm" fw={500}>{ms.name}</Text>
+                  <Text size="xs" c="dimmed">{formatDate(ms.dateIso)}</Text>
+                </div>
+              </Group>
+            ))}
+            {milestoneList.length === 0 && <Text size="sm" c="dimmed" px="md" pb="md">Sem milestones.</Text>}
+          </Card>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, md: 7 }}>
+          <ChartCard title="Histórico de releases" description="Funcionalidades entregues em cada release lançada">
+            {history.length === 0 ? <Text size="sm" c="dimmed" py="xl" ta="center">Ainda não há releases lançadas.</Text> : (
+              <BarChart h={200} data={history} dataKey="release" tickLine="none" barProps={{ radius: 4 }}
+                series={[{ name: 'entregues', label: 'Entregues', color: 'stream.6' }]} />
+            )}
+          </ChartCard>
+        </Grid.Col>
+      </Grid>
+
+      <Drawer opened={!!open} onClose={() => setOpenId(null)} position="right" size="md" title={<Text size="sm" c="dimmed">Release</Text>}>
+        {open && (
+          <ReleaseDetail key={open.id} release={open} productId={productId} base={base} canPlan={canPlan} onChanged={refresh} />
+        )}
+      </Drawer>
+    </>
+  )
+}
