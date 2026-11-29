@@ -17,6 +17,7 @@ tags:
   - name: Membros
   - name: Funcionalidades
   - name: Sprints
+  - name: Releases
   - name: User Stories
   - name: Análise de pedidos
 
@@ -1879,6 +1880,158 @@ paths:
                 error: O Sprint 14 já começou. Só podes planear um sprint que ainda não começou.
                 field: null
 
+  /products/{productId}/releases:
+    get:
+      tags: [Releases]
+      summary: Lista as releases do produto
+      description: >
+        As releases por data de início, com o estado, a milestone, as funcionalidades de cada uma,
+        o número de funcionalidades e quantas já foram entregues (concluídas). Nas releases lançadas
+        (status done), o deliveredCount é o histórico de entregas.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      responses:
+        '200':
+          description: Releases do produto
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Release'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotTeamMember'
+        '404':
+          $ref: '#/components/responses/ProductNotFound'
+
+  /products/{productId}/releases/{releaseId}:
+    get:
+      tags: [Releases]
+      summary: Detalhe de uma release
+      description: >
+        Os dados da release, as suas funcionalidades e os candidatos: as funcionalidades do produto
+        que não estão nesta release, com o nome da release onde já estiverem.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/ReleaseId'
+      responses:
+        '200':
+          description: Detalhe da release
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleaseDetail'
+        '400':
+          $ref: '#/components/responses/InvalidReleaseId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotTeamMember'
+        '404':
+          $ref: '#/components/responses/ReleaseNotFound'
+
+  /products/{productId}/releases/{releaseId}/features:
+    post:
+      tags: [Releases]
+      summary: Associa uma funcionalidade a uma release
+      description: >
+        Só para o Project Manager e só numa release que ainda não foi lançada. A funcionalidade
+        não pode estar noutra release. Se não tiver datas, fica com as datas da release.
+        Devolve o detalhe da release atualizado.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/ReleaseId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddReleaseFeatureInput'
+      responses:
+        '200':
+          description: Funcionalidade associada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleaseDetail'
+        '400':
+          $ref: '#/components/responses/InvalidReleaseId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotReleasePlanner'
+        '404':
+          description: A release ou a funcionalidade não existem neste produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Funcionalidade não encontrada
+                field: null
+        '409':
+          description: A funcionalidade já está noutra release (field featureId) ou a release já foi lançada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                outraRelease:
+                  summary: Já está noutra release
+                  value:
+                    error: '"Exportação de relatórios para Excel" já está na release v3.0. Retira-a dessa release primeiro.'
+                    field: featureId
+                lancada:
+                  summary: Release já lançada
+                  value:
+                    error: A release v2.5 já foi lançada. Já não podes mudar as funcionalidades.
+                    field: null
+
+  /products/{productId}/releases/{releaseId}/features/{featureId}:
+    delete:
+      tags: [Releases]
+      summary: Retira uma funcionalidade de uma release
+      description: >
+        Só para o Project Manager e só numa release que ainda não foi lançada. A funcionalidade
+        fica sem release. Devolve o detalhe da release atualizado.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/ReleaseId'
+        - $ref: '#/components/parameters/FeatureId'
+      responses:
+        '200':
+          description: Funcionalidade retirada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleaseDetail'
+        '400':
+          $ref: '#/components/responses/InvalidReleaseId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotReleasePlanner'
+        '404':
+          description: A release ou a funcionalidade não existem, ou a funcionalidade não está nesta release
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: '"Relatório de comissões por vendedor" não está na release v3.1'
+                field: null
+        '409':
+          description: A release já foi lançada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: A release v2.5 já foi lançada. Já não podes mudar as funcionalidades.
+                field: null
+
 # Por defeito, todos os endpoints exigem o token
 security:
   - bearerAuth: []
@@ -1928,6 +2081,13 @@ components:
       schema:
         type: integer
       example: 3
+    ReleaseId:
+      name: releaseId
+      in: path
+      required: true
+      schema:
+        type: integer
+      example: 2
   responses:
     BadRequest:
       description: Dados inválidos ou em falta
@@ -2055,6 +2215,33 @@ components:
             field: null
     NotProductManager:
       description: O utilizador é membro do produto, mas não é Product Manager
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Nao tens permissao para esta acao
+            field: null
+    InvalidReleaseId:
+      description: Id da release ou da funcionalidade inválido
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Id inválido
+            field: releaseId
+    ReleaseNotFound:
+      description: A release não existe neste produto
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Release não encontrada
+            field: null
+    NotReleasePlanner:
+      description: O utilizador é membro do produto, mas não é Project Manager
       content:
         application/json:
           schema:
@@ -3151,3 +3338,111 @@ components:
           default: false
       example:
         featureId: 6
+
+    ReleaseStatus:
+      type: string
+      enum: [planned, in_progress, done]
+
+    ReleaseFeature:
+      type: object
+      properties:
+        id:
+          type: string
+          example: '10'
+        title:
+          type: string
+          example: Relatório de comissões por vendedor
+        status:
+          $ref: '#/components/schemas/FeatureStatus'
+        storyPoints:
+          type: integer
+          nullable: true
+          example: 8
+        releaseId:
+          type: string
+          nullable: true
+          example: '2'
+        releaseName:
+          type: string
+          nullable: true
+          description: Release onde a funcionalidade está, ou null se não estiver em nenhuma
+          example: v3.1
+        startDate:
+          type: string
+          format: date
+          nullable: true
+          example: '2027-01-04'
+        endDate:
+          type: string
+          format: date
+          nullable: true
+          example: '2027-02-28'
+        teamName:
+          type: string
+          nullable: true
+          example: Core
+
+    Release:
+      type: object
+      properties:
+        id:
+          type: string
+          example: '2'
+        name:
+          type: string
+          example: v3.1
+        objective:
+          type: string
+          nullable: true
+          example: Faturação e previsão de vendas
+        status:
+          $ref: '#/components/schemas/ReleaseStatus'
+        startDate:
+          type: string
+          format: date
+          nullable: true
+          example: '2027-01-04'
+        endDate:
+          type: string
+          format: date
+          nullable: true
+          example: '2027-02-28'
+        milestoneId:
+          type: string
+          nullable: true
+          example: '2'
+        milestoneName:
+          type: string
+          nullable: true
+          example: Integrações bancárias
+        featureCount:
+          type: integer
+          example: 2
+        deliveredCount:
+          type: integer
+          description: Funcionalidades da release já concluídas
+          example: 0
+        features:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReleaseFeature'
+
+    ReleaseDetail:
+      allOf:
+        - $ref: '#/components/schemas/Release'
+        - type: object
+          properties:
+            candidates:
+              type: array
+              items:
+                $ref: '#/components/schemas/ReleaseFeature'
+
+    AddReleaseFeatureInput:
+      type: object
+      required: [featureId]
+      properties:
+        featureId:
+          type: integer
+          example: 10
+      example:
+        featureId: 10
