@@ -26,9 +26,9 @@ function FeatureBar({ feature, index, start, totalDays, width, locked, onCommit,
   const e = drag?.end ?? feature.endDate
   const left = Math.max(0, pct(s, start, totalDays))
   const barWidth = Math.max(0, Math.min(100, pct(e, start, totalDays)) - left)
-  const color = feature.late ? 'red' : feature.status === 'done' ? 'green' : 'stream'
+  const color = feature.late ? 'red' : featureStatus[feature.status].color
   const tip = [
-    `${featureStatus[feature.status].label} · ${feature.progress}%`,
+    featureStatus[feature.status].label,
     feature.note,
     locked ? 'Só o Project Manager muda as datas' : 'Arrasta para mudar as datas',
   ].filter(Boolean).join(' · ')
@@ -89,9 +89,7 @@ function FeatureBar({ feature, index, start, totalDays, width, locked, onCommit,
           onClick={() => locked && onOpen()}
           style={{ position: 'relative', padding: '6px 0', cursor: locked ? 'pointer' : drag ? 'grabbing' : 'grab', touchAction: 'none', userSelect: 'none' }}
         >
-          <div className="rm-track" style={{ height: 10, borderRadius: 99, background: 'var(--ws-subtle)', border: '1px solid var(--ws-border)', overflow: 'hidden' }}>
-            <div style={{ width: `${feature.progress}%`, height: '100%', background: `var(--mantine-color-${color}-6)` }} />
-          </div>
+          <div className="rm-track" style={{ height: 10, borderRadius: 99, background: `var(--mantine-color-${color}-6)` }} />
           {!locked && handle('start')}
           {!locked && handle('end')}
         </div>

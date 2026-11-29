@@ -24,8 +24,11 @@ function toRelease(r) {
     ...r,
     id: String(r.id),
     status: STATUS[r.status],
-    progress: r.featureCount ? Math.round((r.deliveredCount / r.featureCount) * 100) : 0,
-    features: r.features.map((f) => ({ ...f, id: String(f.id), progress: f.status === 'done' ? 100 : 0 })),
+    features: r.features.map((f) => ({
+      ...f,
+      id: String(f.id),
+      note: f.late ? `Atrasada: devia ter terminado a ${formatDate(f.endDate, false)}` : null,
+    })),
   }
 }
 
