@@ -2045,8 +2045,7 @@ components:
             error: Sprint não encontrado
             field: null
     NotSprintPlanner:
-    NotProductManager:
-      description: O utilizador é membro do produto, mas não é Product Manager
+      description: O utilizador é membro do produto, mas só o Product Manager planeia o sprint
       content:
         application/json:
           schema:
