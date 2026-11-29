@@ -741,6 +741,131 @@ paths:
         '404':
           $ref: '#/components/responses/FeatureNotFound'
 
+  /products/{productId}/features/{featureId}/dependencies:
+    get:
+      tags: [Funcionalidades]
+      summary: Dependências da funcionalidade e o que fica afetado se ela atrasar
+      description: >
+        Uma funcionalidade está atrasada quando ainda não está concluída e a data de fim
+        já passou. Devolve as funcionalidades de que esta depende, as que dependem dela
+        direta ou indiretamente (com o nível), e os sprints por terminar e as releases
+        por lançar que ficam afetados. As ligações servem para desenhar o grafo e os
+        candidatos para escolher uma nova dependência.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/FeatureId'
+      responses:
+        '200':
+          description: Dependências e impacto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeatureDependencies'
+        '400':
+          $ref: '#/components/responses/InvalidFeatureId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotTeamMember'
+        '404':
+          $ref: '#/components/responses/FeatureNotFound'
+    post:
+      tags: [Funcionalidades]
+      summary: Define que a funcionalidade depende de outra
+      description: >
+        Só para o Project Manager. Se a outra funcionalidade já depender desta, direta ou
+        indiretamente, a dependência seria circular: dá erro e não é guardada. Devolve as
+        dependências atualizadas.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/FeatureId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddDependencyInput'
+      responses:
+        '200':
+          description: Dependência guardada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeatureDependencies'
+        '400':
+          description: Id inválido, em falta ou a funcionalidade a depender de si própria
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Uma funcionalidade não pode depender de si própria
+                field: dependsOnId
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O utilizador não é Project Manager deste produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Nao tens permissao para esta acao
+                field: null
+        '404':
+          $ref: '#/components/responses/FeatureNotFound'
+        '409':
+          description: A dependência já existe ou seria circular
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: '"Exportação de relatórios para Excel" já depende de "API de exportação de dados". Isto cria uma dependência circular, por isso a dependência não foi guardada.'
+                field: dependsOnId
+
+  /products/{productId}/features/{featureId}/dependencies/{dependsOnId}:
+    delete:
+      tags: [Funcionalidades]
+      summary: Remove uma dependência da funcionalidade
+      description: Só para o Project Manager. Devolve as dependências atualizadas.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/FeatureId'
+        - name: dependsOnId
+          in: path
+          required: true
+          description: Funcionalidade de que deixa de depender
+          schema:
+            type: integer
+          example: 7
+      responses:
+        '200':
+          description: Dependência removida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeatureDependencies'
+        '400':
+          $ref: '#/components/responses/InvalidFeatureId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O utilizador não é Project Manager deste produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: A funcionalidade ou a dependência não existem
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Esta dependência não existe
+                field: null
+
   /products/{productId}/features/{featureId}/status:
     patch:
       tags: [Funcionalidades]
@@ -3446,3 +3571,128 @@ components:
           example: 10
       example:
         featureId: 10
+
+    DependencyFeature:
+      type: object
+      properties:
+        id:
+          type: string
+          example: '4'
+        title:
+          type: string
+          example: API de exportação de dados
+        status:
+          $ref: '#/components/schemas/FeatureStatus'
+        endDate:
+          type: string
+          format: date
+          nullable: true
+          example: '2026-11-10'
+        late:
+          type: boolean
+          description: Ainda não está concluída e a data de fim já passou
+          example: true
+        sprintId:
+          type: string
+          nullable: true
+          example: '2'
+        sprintName:
+          type: string
+          nullable: true
+          example: Sprint 14
+        sprintClosed:
+          type: boolean
+          example: false
+        releaseId:
+          type: string
+          nullable: true
+          example: '1'
+        releaseName:
+          type: string
+          nullable: true
+          example: v3.0
+        releaseStatus:
+          $ref: '#/components/schemas/ReleaseStatus'
+
+    AffectedFeature:
+      allOf:
+        - $ref: '#/components/schemas/DependencyFeature'
+        - type: object
+          properties:
+            level:
+              type: integer
+              description: 1 se depende diretamente, 2 ou mais se depende através de outras
+              example: 1
+
+    DependencyLink:
+      type: object
+      properties:
+        featureId:
+          type: string
+          description: Funcionalidade que depende
+          example: '3'
+        dependsOnId:
+          type: string
+          description: Funcionalidade de que depende
+          example: '4'
+
+    ImpactedItem:
+      type: object
+      properties:
+        id:
+          type: string
+          example: '2'
+        name:
+          type: string
+          example: Sprint 14
+
+    FeatureDependencies:
+      type: object
+      properties:
+        feature:
+          $ref: '#/components/schemas/DependencyFeature'
+        dependsOn:
+          type: array
+          items:
+            $ref: '#/components/schemas/DependencyFeature'
+        affected:
+          type: array
+          items:
+            $ref: '#/components/schemas/AffectedFeature'
+        sprints:
+          type: array
+          description: Sprints por terminar com a funcionalidade ou alguma das afetadas
+          items:
+            $ref: '#/components/schemas/ImpactedItem'
+        releases:
+          type: array
+          description: Releases por lançar com a funcionalidade ou alguma das afetadas
+          items:
+            $ref: '#/components/schemas/ImpactedItem'
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/DependencyLink'
+        candidates:
+          type: array
+          description: Funcionalidades do produto de que esta ainda não depende
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                example: '7'
+              title:
+                type: string
+                example: Ordenar listas por data de atualização
+
+    AddDependencyInput:
+      type: object
+      required: [dependsOnId]
+      properties:
+        dependsOnId:
+          type: integer
+          description: Funcionalidade de que esta passa a depender
+          example: 7
+      example:
+        dependsOnId: 7
