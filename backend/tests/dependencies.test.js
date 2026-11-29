@@ -2,13 +2,14 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { api, as, login, users } from './helpers.js';
 
 describe('Dependências e impacto de um atraso', () => {
-    let projectManager, developer, customer;
+    let projectManager, productManager, developer, customer;
     const url = (featureId) => `/api/products/1/features/${featureId}/dependencies`;
     const ids = (list) => list.map((f) => Number(f.id)).sort((a, b) => a - b);
     const names = (list) => list.map((x) => x.name).sort();
 
     beforeAll(async () => {
         projectManager = await login(users.projectManager);
+        productManager = await login(users.productManager);
         developer = await login(users.developer);
         customer = await login(users.customer);
     });
@@ -47,12 +48,67 @@ describe('Dependências e impacto de um atraso', () => {
         expect(res.body.affected).toEqual([]);
     });
 
-    it('uma funcionalidade sem dependências não afeta outras', async () => {
+    it('uma funcionalidade sem dependências não tem ligações a outras', async () => {
         const res = await as(projectManager).get(url(6));
         expect(res.status).toBe(200);
         expect(res.body.dependsOn).toEqual([]);
         expect(res.body.affected).toEqual([]);
         expect(res.body.links).toEqual([]);
+    });
+
+    it('define que uma funcionalidade depende de outra', async () => {
+        const res = await as(projectManager).post(url(6)).send({ dependsOnId: 7 });
+        expect(res.status).toBe(200);
+        expect(ids(res.body.dependsOn)).toEqual([7]);
+        expect(ids(res.body.candidates)).not.toContain(7);
+        const other = await as(projectManager).get(url(7));
+        expect(ids(other.body.affected)).toEqual([6]);
+    });
+
+    it('se a B já depende da A, definir que a A depende da B dá erro de dependência circular e não é guardada', async () => {
+        const res = await as(projectManager).post(url(4)).send({ dependsOnId: 3 });
+        expect(res.status).toBe(409);
+        expect(res.body.field).toBe('dependsOnId');
+        expect(res.body.error).toContain('dependência circular');
+        const after = await as(projectManager).get(url(4));
+        expect(after.body.dependsOn).toEqual([]);
+    });
+
+    it('também deteta a dependência circular através de outras funcionalidades', async () => {
+        const res = await as(projectManager).post(url(4)).send({ dependsOnId: 13 });
+        expect(res.status).toBe(409);
+        expect(res.body.error).toContain('dependência circular');
+    });
+
+    it('não guarda a mesma dependência duas vezes nem uma funcionalidade a depender de si própria', async () => {
+        const repeated = await as(projectManager).post(url(6)).send({ dependsOnId: 7 });
+        expect(repeated.status).toBe(409);
+        const itself = await as(projectManager).post(url(6)).send({ dependsOnId: 6 });
+        expect(itself.status).toBe(400);
+        expect(itself.body.field).toBe('dependsOnId');
+    });
+
+    it('sem a funcionalidade de que depende dá 400 e se ela não existir dá 404', async () => {
+        const empty = await as(projectManager).post(url(6)).send({});
+        expect(empty.status).toBe(400);
+        expect(empty.body.field).toBe('dependsOnId');
+        const missing = await as(projectManager).post(url(6)).send({ dependsOnId: 9999 });
+        expect(missing.status).toBe(404);
+    });
+
+    it('remove uma dependência', async () => {
+        const res = await as(projectManager).delete(`${url(6)}/7`);
+        expect(res.status).toBe(200);
+        expect(res.body.dependsOn).toEqual([]);
+        const again = await as(projectManager).delete(`${url(6)}/7`);
+        expect(again.status).toBe(404);
+    });
+
+    it('só o Project Manager define dependências', async () => {
+        const dev = await as(developer).post(url(6)).send({ dependsOnId: 7 });
+        expect(dev.status).toBe(403);
+        const pm = await as(productManager).post(url(6)).send({ dependsOnId: 7 });
+        expect(pm.status).toBe(403);
     });
 
     it('um developer também vê as dependências', async () => {

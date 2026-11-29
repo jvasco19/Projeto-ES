@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Background, Controls, MarkerType, ReactFlow } from '@xyflow/react'
 import {
-  ActionIcon, Alert, Anchor, Avatar, Badge, Breadcrumbs, Button, Card, Grid, Group, Menu, Modal, Paper, SimpleGrid,
+  ActionIcon, Alert, Anchor, Avatar, Badge, Breadcrumbs, Button, Card, Grid, Group, Menu, Modal, Paper, Select, SimpleGrid,
   Stack, Tabs, Text, TextInput, Textarea, Timeline, Title, Tooltip, useComputedColorScheme,
 } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
@@ -232,25 +232,55 @@ function FeatureLink({ item, base }) {
   )
 }
 
-function Dependencies({ productId, featureId, base }) {
+function Dependencies({ productId, featureId, base, canEdit }) {
   const scheme = useComputedColorScheme('light')
   const navigate = useNavigate()
-  const { loading, data, error } = useApi(`/products/${productId}/features/${featureId}/dependencies`)
+  const path = `/products/${productId}/features/${featureId}/dependencies`
+  const dependenciesApi = useApi(path)
+  const [updated, setUpdated] = useState(null)
+  const [choice, setChoice] = useState(null)
+  const [error, setError] = useState(null)
+  const [saving, setSaving] = useState(false)
 
-  if (loading) return <PageLoader rows={1} />
-  if (error) {
+  if (dependenciesApi.loading) return <PageLoader rows={1} />
+  if (dependenciesApi.error) {
     return (
       <Card>
-        <Empty icon="error" title="Não foi possível carregar as dependências" description={error.message} />
+        <Empty icon="error" title="Não foi possível carregar as dependências" description={dependenciesApi.error.message} />
       </Card>
     )
   }
 
-  const { feature, dependsOn, affected, sprints, releases, links } = data
+  const { feature, dependsOn, affected, sprints, releases, links, candidates } = updated ?? dependenciesApi.data
+  const hasNone = dependsOn.length === 0 && affected.length === 0
   const levels = Math.max(0, ...affected.map((f) => f.level))
   const columns = [dependsOn, [feature], ...Array.from({ length: levels }, (_, i) => affected.filter((f) => f.level === i + 1))]
   const all = [feature, ...dependsOn, ...affected]
   const lateUpstream = dependsOn.filter((f) => f.late)
+
+  async function add() {
+    if (!choice) return setError('Escolhe a funcionalidade de que esta depende.')
+    setSaving(true)
+    try {
+      setUpdated(await api(path, { method: 'POST', body: { dependsOnId: Number(choice) } }))
+      notifySuccess(`F-${feature.id} passa a depender de F-${choice}.`)
+      setChoice(null)
+      setError(null)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function remove(item) {
+    try {
+      setUpdated(await api(`${path}/${item.id}`, { method: 'DELETE' }))
+      notifySuccess(`F-${feature.id} já não depende de F-${item.id}.`)
+    } catch (err) {
+      notifyError(err.message, 'Não foi possível remover a dependência')
+    }
+  }
 
   const nodes = columns.flatMap((list, column) => list.map((n, row) => {
     const current = n.id === feature.id
@@ -298,6 +328,47 @@ function Dependencies({ productId, featureId, base }) {
     ['Releases', releases.map((r) => <Text key={r.id} size="sm">{r.name}</Text>)],
   ]
 
+  const manage = (
+    <Card>
+      <Text fw={600} size="sm" mb="sm">Dependências</Text>
+      <Text size="xs" c="dimmed">Depende de</Text>
+      {dependsOn.map((f) => (
+        <Group key={f.id} justify="space-between" wrap="nowrap">
+          <FeatureLink item={f} base={base} />
+          {canEdit && (
+            <ActionIcon variant="subtle" color="gray" size="sm" aria-label={`Remover dependência de F-${f.id}`} onClick={() => remove(f)}>
+              <Icon name="close" size={16} />
+            </ActionIcon>
+          )}
+        </Group>
+      ))}
+      {dependsOn.length === 0 && <Text size="sm" c="dimmed">Nenhuma funcionalidade</Text>}
+      <Text size="xs" c="dimmed" mt="sm">Dependem diretamente desta</Text>
+      {affected.filter((f) => f.level === 1).map((f) => <FeatureLink key={f.id} item={f} base={base} />)}
+      {!affected.some((f) => f.level === 1) && <Text size="sm" c="dimmed">Nenhuma funcionalidade</Text>}
+      {canEdit && (
+        <>
+          <Select mt="md" placeholder={`F-${feature.id} depende de…`} searchable value={choice}
+            data={candidates.map((c) => ({ value: String(c.id), label: `F-${c.id} · ${c.title}` }))}
+            onChange={(v) => { setChoice(v); setError(null) }} aria-label="Funcionalidade de que depende" />
+          {error && <Alert color="red" variant="light" mt="sm" icon={<Icon name="error" />}>{error}</Alert>}
+          <Button fullWidth mt="sm" variant="light" loading={saving} onClick={add}>Adicionar dependência</Button>
+        </>
+      )}
+    </Card>
+  )
+
+  if (hasNone) {
+    return (
+      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
+        <Card>
+          <Empty icon="hub" title="Esta funcionalidade não tem dependências" />
+        </Card>
+        {manage}
+      </SimpleGrid>
+    )
+  }
+
   return (
     <Stack gap="lg">
       {lateUpstream.length > 0 && (
@@ -336,15 +407,7 @@ function Dependencies({ productId, featureId, base }) {
             </div>
           ))}
         </Card>
-        <Card>
-          <Text fw={600} size="sm" mb="sm">Dependências</Text>
-          <Text size="xs" c="dimmed">Depende de</Text>
-          {dependsOn.map((f) => <FeatureLink key={f.id} item={f} base={base} />)}
-          {dependsOn.length === 0 && <Text size="sm" c="dimmed">Nenhuma funcionalidade</Text>}
-          <Text size="xs" c="dimmed" mt="sm">Dependem diretamente desta</Text>
-          {affected.filter((f) => f.level === 1).map((f) => <FeatureLink key={f.id} item={f} base={base} />)}
-          {!affected.some((f) => f.level === 1) && <Text size="sm" c="dimmed">Nenhuma funcionalidade</Text>}
-        </Card>
+        {manage}
       </SimpleGrid>
     </Stack>
   )
@@ -676,7 +739,7 @@ export default function FeatureDetail() {
             </Tabs.List>
             <Tabs.Panel value="trace"><Traceability feature={feature} hasStory={hasStory} /></Tabs.Panel>
             <Tabs.Panel value="story"><StoryTab feature={feature} storyData={storyData} editable={can(role, 'story')} send={sendStory} /></Tabs.Panel>
-            <Tabs.Panel value="deps"><Dependencies productId={productId} featureId={featureId} base={base} /></Tabs.Panel>
+            <Tabs.Panel value="deps"><Dependencies productId={productId} featureId={featureId} base={base} canEdit={can(role, 'dependencies')} /></Tabs.Panel>
             <Tabs.Panel value="talk"><Discussion feature={feature} canDecide={can(role, 'decision')} /></Tabs.Panel>
             <Tabs.Panel value="history"><History feature={feature} /></Tabs.Panel>
           </Tabs>

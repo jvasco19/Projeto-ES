@@ -53,7 +53,7 @@ const permissions = {
   // Product Owner
   product_manager: ['triage', 'backlog', 'priority', 'story', 'sprintPlan', 'decision', 'estimate', 'editFeature'],
   // Scrum Master
-  project_manager: ['releases', 'teams', 'milestones', 'settings', 'assignTeam', 'assign', 'sprints'],
+  project_manager: ['releases', 'teams', 'milestones', 'settings', 'assignTeam', 'assign', 'sprints', 'dependencies'],
   // Equipa de desenvolvimento (atribui-se a si própria)
   developer: ['status', 'selfAssign', 'estimate'],
 }

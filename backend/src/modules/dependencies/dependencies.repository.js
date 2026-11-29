@@ -44,3 +44,31 @@ export async function findLinks(productId) {
     );
     return rows;
 }
+
+export async function findOtherFeatures(productId, featureId) {
+    const { rows } = await query(
+        `SELECT f.id, f.title
+           FROM features f
+          WHERE f.product_id = $1 AND f.id <> $2
+          ORDER BY f.id`,
+        [productId, featureId]
+    );
+    return rows;
+}
+
+export async function addLink(featureId, dependsOnId) {
+    await query(
+        'INSERT INTO feature_dependencies (feature_id, depends_on_id) VALUES ($1, $2)',
+        [featureId, dependsOnId]
+    );
+}
+
+export async function removeLink(featureId, dependsOnId) {
+    const { rows } = await query(
+        `DELETE FROM feature_dependencies
+          WHERE feature_id = $1 AND depends_on_id = $2
+          RETURNING feature_id`,
+        [featureId, dependsOnId]
+    );
+    return rows.length > 0;
+}

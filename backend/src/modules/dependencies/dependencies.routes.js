@@ -12,3 +12,15 @@ dependenciesRouter.get('/products/:productId/features/:featureId/dependencies',
     requireRole(...TEAM_ROLES),
     controller.dependencies
 );
+
+dependenciesRouter.post('/products/:productId/features/:featureId/dependencies',
+    requireAuth,
+    requireRole('project_manager'),
+    controller.addDependency
+);
+
+dependenciesRouter.delete('/products/:productId/features/:featureId/dependencies/:dependsOnId',
+    requireAuth,
+    requireRole('project_manager'),
+    controller.removeDependency
+);
