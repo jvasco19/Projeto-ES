@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { as, login, users } from './helpers.js';
+import { as, dayFromToday, login, users } from './helpers.js';
 
 describe('Representação visual do roadmap', () => {
     let productManager, developer;
@@ -23,6 +23,23 @@ describe('Representação visual do roadmap', () => {
             expect(f.endDate).toMatch(date);
             expect(f.endDate >= f.startDate).toBe(true);
         }
+    });
+
+    it('uma funcionalidade por concluir com a data de fim já passada aparece atrasada', async () => {
+        const res = await as(productManager).get(releasesUrl);
+        const today = dayFromToday(0);
+        const features = res.body.flatMap((r) => r.features);
+        for (const f of features) {
+            expect(f.late).toBe(f.status !== 'done' && f.endDate < today);
+        }
+        expect(features.find((f) => f.title === 'API de exportação de dados').late).toBe(true);
+    });
+
+    it('as funcionalidades de uma release lançada não aparecem atrasadas', async () => {
+        const res = await as(productManager).get(releasesUrl);
+        const v25 = res.body.find((r) => r.name === 'v2.5');
+        expect(v25.features.length).toBeGreaterThan(0);
+        expect(v25.features.every((f) => f.late === false)).toBe(true);
     });
 
     it('cada release aparece com o seu objetivo e as datas', async () => {
