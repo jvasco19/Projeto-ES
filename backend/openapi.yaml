@@ -2012,7 +2012,8 @@ paths:
       description: >
         As releases por data de início, com o estado, a milestone, as funcionalidades de cada uma,
         o número de funcionalidades e quantas já foram entregues (concluídas). Nas releases lançadas
-        (status done), o deliveredCount é o histórico de entregas.
+        (status done), o deliveredCount é o histórico de entregas. Cada funcionalidade indica se está
+        atrasada para o roadmap mostrar a situação atual.
       parameters:
         - $ref: '#/components/parameters/ProductId'
       responses:
@@ -3502,6 +3503,10 @@ components:
           format: date
           nullable: true
           example: '2027-02-28'
+        late:
+          type: boolean
+          description: Ainda não está concluída e a data de fim já passou
+          example: false
         teamName:
           type: string
           nullable: true
