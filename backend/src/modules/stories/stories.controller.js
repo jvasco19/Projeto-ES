@@ -11,7 +11,7 @@ export async function create(req, res) {
 }
 
 export async function update(req, res) {
-    const result = await service.update(req.member.productId, req.params.featureId, req.body);
+    const result = await service.update(req.member.productId, req.params.featureId, req.user.id, req.body);
     res.json(result);
 }
 
@@ -22,12 +22,19 @@ export async function addCriterion(req, res) {
 
 export async function updateCriterion(req, res) {
     const result = await service.updateCriterion(
-        req.member.productId, req.params.featureId, req.params.criterionId, req.body
+        req.member.productId, req.params.featureId, req.params.criterionId, req.user.id, req.body
     );
     res.json(result);
 }
 
 export async function removeCriterion(req, res) {
-    const result = await service.removeCriterion(req.member.productId, req.params.featureId, req.params.criterionId);
+    const result = await service.removeCriterion(
+        req.member.productId, req.params.featureId, req.params.criterionId, req.user.id
+    );
+    res.json(result);
+}
+
+export async function versions(req, res) {
+    const result = await service.versions(req.member.productId, req.params.featureId);
     res.json(result);
 }

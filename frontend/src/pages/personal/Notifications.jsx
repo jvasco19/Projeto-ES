@@ -17,6 +17,16 @@ const types = {
   status: { icon: 'published_with_changes', color: 'teal' },
 }
 
+function describe(n) {
+  if (n.type === 'requirement') {
+    return { title: `Requisitos de F-${n.featureId} alterados (versão ${n.version})`, detail: `${n.featureTitle} · ${n.change}` }
+  }
+  return {
+    title: `${n.reason === 'vote' ? 'Um pedido em que votaste' : 'O teu pedido'} R-${n.requestId} passou a "${requestStatus[n.status]?.label ?? n.status}"`,
+    detail: n.requestTitle,
+  }
+}
+
 export default function Notifications() {
   const navigate = useNavigate()
   const { data, loading } = useApi('/me/notifications')
@@ -28,8 +38,7 @@ export default function Notifications() {
   // Converte o formato da API para o que a lista mostra
   const list = (data ?? []).map((n) => ({
     ...n,
-    title: `${n.reason === 'vote' ? 'Um pedido em que votaste' : 'O teu pedido'} R-${n.requestId} passou a "${requestStatus[n.status]?.label ?? n.status}"`,
-    detail: n.requestTitle,
+    ...describe(n),
     time: formatDate(n.createdAt),
     read: readIds.has(String(n.id)),
   }))

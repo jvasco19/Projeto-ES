@@ -405,11 +405,13 @@ paths:
   /me/notifications:
     get:
       tags: [Área do cliente]
-      summary: Notificações das mudanças de estado dos pedidos do utilizador
+      summary: Notificações do utilizador
       description: >
         Mudanças de estado feitas por outra pessoa nos pedidos do utilizador e nos
-        pedidos públicos em que votou (só as feitas depois do voto), da mais recente
-        para a mais antiga (no máximo 50). O campo reason indica o motivo.
+        pedidos públicos em que votou (só as feitas depois do voto), com type status.
+        Para os developers, também as alterações aos requisitos das funcionalidades
+        da sua equipa ou atribuídas a eles, feitas por outra pessoa, com type requirement.
+        Da mais recente para a mais antiga (no máximo 50 de cada tipo).
       responses:
         '200':
           description: Notificações do utilizador
@@ -1154,7 +1156,10 @@ paths:
     patch:
       tags: [User Stories]
       summary: Edita a User Story
-      description: Só para o Product Manager. Os campos que não forem enviados mantêm o valor atual.
+      description: >
+        Só para o Product Manager. Os campos que não forem enviados mantêm o valor atual.
+        Se algum campo mudar, fica guardada uma versão nova dos requisitos e os developers
+        da equipa da funcionalidade são notificados.
       parameters:
         - $ref: '#/components/parameters/ProductId'
         - $ref: '#/components/parameters/FeatureId'
@@ -1204,6 +1209,7 @@ paths:
     post:
       tags: [User Stories]
       summary: Adiciona um critério de aceitação no fim da lista
+      description: Fica guardada uma versão nova dos requisitos.
       parameters:
         - $ref: '#/components/parameters/ProductId'
         - $ref: '#/components/parameters/FeatureId'
@@ -1257,6 +1263,7 @@ paths:
     patch:
       tags: [User Stories]
       summary: Edita o texto de um critério de aceitação
+      description: Fica guardada uma versão nova dos requisitos.
       requestBody:
         required: true
         content:
@@ -1296,6 +1303,7 @@ paths:
     delete:
       tags: [User Stories]
       summary: Remove um critério de aceitação
+      description: Fica guardada uma versão nova dos requisitos.
       responses:
         '200':
           description: Critério removido; devolve a User Story com os critérios que restam
@@ -1326,6 +1334,36 @@ paths:
               example:
                 error: Critério não encontrado
                 field: null
+
+  /products/{productId}/features/{featureId}/story/versions:
+    get:
+      tags: [User Stories]
+      summary: Histórico de versões dos requisitos da funcionalidade
+      description: >
+        Cada vez que a User Story ou os critérios de aceitação mudam fica guardada uma
+        versão nova, com o texto completo nesse momento, o que mudou, quem mudou e quando.
+        Da mais recente para a mais antiga. Se a funcionalidade ainda não tem User Story,
+        devolve uma lista vazia.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/FeatureId'
+      responses:
+        '200':
+          description: Versões dos requisitos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StoryVersion'
+        '400':
+          $ref: '#/components/responses/InvalidFeatureId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotTeamMember'
+        '404':
+          $ref: '#/components/responses/FeatureNotFound'
 
   /products/{productId}/triage:
     get:
@@ -2662,15 +2700,16 @@ components:
       properties:
         id:
           type: string
-          description: Id da mudança de estado
+          description: Id da mudança de estado, ou v seguido do id da versão dos requisitos
           example: '17'
         type:
           type: string
-          enum: [status]
+          enum: [status, requirement]
+          description: status para os pedidos, requirement para alterações aos requisitos
         reason:
           type: string
           enum: [author, vote]
-          description: author se o utilizador é o autor do pedido, vote se votou nele
+          description: Só no type status. author se o utilizador é o autor do pedido, vote se votou nele
         requestId:
           type: string
           example: '6'
@@ -2686,8 +2725,25 @@ components:
           type: string
           description: >
             Para o autor, o detalhe do pedido (/me/requests/{id}); para quem votou,
-            os pedidos públicos do produto (/me/products/{productId})
+            os pedidos públicos do produto (/me/products/{productId}); nas alterações
+            aos requisitos, o histórico da funcionalidade
           example: /me/requests/6
+        featureId:
+          type: string
+          description: Só no type requirement
+          example: '3'
+        featureTitle:
+          type: string
+          description: Só no type requirement
+          example: Exportação de relatórios para Excel
+        version:
+          type: integer
+          description: Só no type requirement. Número da versão nova dos requisitos
+          example: 3
+        change:
+          type: string
+          description: Só no type requirement. O que mudou
+          example: Alterou o benefício
 
     TeamInput:
       type: object
@@ -3177,6 +3233,39 @@ components:
           description: Critérios de aceitação por ordem
           items:
             $ref: '#/components/schemas/AcceptanceCriterion'
+
+    StoryVersion:
+      type: object
+      properties:
+        id:
+          type: string
+          example: '8'
+        version:
+          type: integer
+          example: 3
+        role:
+          type: string
+          example: gestor comercial
+        goal:
+          type: string
+          example: exportar qualquer relatório de vendas para Excel mantendo os filtros
+        benefit:
+          type: string
+          example: partilhar os números com a direção sem copiar dados à mão
+        criteria:
+          type: array
+          description: Textos dos critérios de aceitação nesta versão
+          items:
+            type: string
+        change:
+          type: string
+          example: Adicionou o critério "Dado que não tenho permissão de exportação, quando abro o relatório, então o botão de exportar não aparece."
+        changedBy:
+          type: string
+          example: Inês Carvalho
+        createdAt:
+          type: string
+          format: date-time
 
     TriageRequest:
       type: object
