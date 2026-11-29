@@ -65,11 +65,12 @@ export async function create(productId, rawFeatureId, userId, data = {}) {
         values[field] = requiredText(data[field], field, label);
     }
 
-    await repo.createStory(feature.id, values, userId);
+    const storyId = await repo.createStory(feature.id, values, userId);
+    await repo.addVersion(storyId, 'Versão inicial', userId);
     return result(feature);
 }
 
-export async function update(productId, rawFeatureId, data = {}) {
+export async function update(productId, rawFeatureId, userId, data = {}) {
     const { feature, story } = await load(productId, rawFeatureId);
 
     // so altera os campos enviados
@@ -78,29 +79,42 @@ export async function update(productId, rawFeatureId, data = {}) {
         if (data[field] !== undefined) values[field] = requiredText(data[field], field, label);
     }
 
-    await repo.updateStory(story.id, values);
+    const changed = Object.keys(STORY_FIELDS).filter((field) => values[field] !== story[field]);
+    if (changed.length > 0) {
+        await repo.updateStory(story.id, values);
+        await repo.addVersion(story.id, `Alterou ${changed.map((field) => STORY_FIELDS[field]).join(', ')}`, userId);
+    }
     return result(feature);
 }
 
 export async function addCriterion(productId, rawFeatureId, userId, data = {}) {
     const { feature, story } = await load(productId, rawFeatureId);
-    await repo.addCriterion(story.id, requiredText(data.text, 'text', 'o critério'), userId);
+    const text = requiredText(data.text, 'text', 'o critério');
+    await repo.addCriterion(story.id, text, userId);
+    await repo.addVersion(story.id, `Adicionou o critério "${text}"`, userId);
     return result(feature);
 }
 
-export async function updateCriterion(productId, rawFeatureId, rawCriterionId, data = {}) {
+export async function updateCriterion(productId, rawFeatureId, rawCriterionId, userId, data = {}) {
     const { feature, story } = await load(productId, rawFeatureId);
     const text = requiredText(data.text, 'text', 'o critério');
 
     const updated = await repo.updateCriterion(story.id, parseId(rawCriterionId, 'criterionId'), text);
     if (!updated) throw new HttpError(404, 'Critério não encontrado');
+    await repo.addVersion(story.id, `Alterou o critério para "${text}"`, userId);
     return result(feature);
 }
 
-export async function removeCriterion(productId, rawFeatureId, rawCriterionId) {
+export async function removeCriterion(productId, rawFeatureId, rawCriterionId, userId) {
     const { feature, story } = await load(productId, rawFeatureId);
 
     const removed = await repo.removeCriterion(story.id, parseId(rawCriterionId, 'criterionId'));
     if (!removed) throw new HttpError(404, 'Critério não encontrado');
+    await repo.addVersion(story.id, `Removeu o critério "${removed}"`, userId);
     return result(feature);
+}
+
+export async function versions(productId, rawFeatureId) {
+    const { story } = await load(productId, rawFeatureId, false);
+    return story ? repo.findVersions(story.id) : [];
 }

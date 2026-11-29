@@ -11,6 +11,8 @@ const path = '/products/:productId/features/:featureId/story';
 
 storiesRouter.get(path, ...team, controller.get);
 
+storiesRouter.get(`${path}/versions`, ...team, controller.versions);
+
 storiesRouter.post(path, ...pm, controller.create);
 
 storiesRouter.patch(path, ...pm, controller.update);

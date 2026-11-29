@@ -5,6 +5,7 @@ import {
     findAttachmentsByRequest,
     findStatusChangesByRequest,
     findNotificationsForUser,
+    findRequirementChangesForUser,
 } from './me.repository.js';
 
 const NORMAL_PATH = ['submitted', 'in_review', 'approved', 'planned', 'delivered'];
@@ -57,8 +58,9 @@ function buildTimeline(currentStatus, changes) {
 
 export async function listMyNotifications(userID) {
     const rows = await findNotificationsForUser(userID);
+    const changes = await findRequirementChangesForUser(userID);
 
-    return rows.map((row) => ({
+    const statusNotifications = rows.map((row) => ({
         id: row.id,
         type: 'status',
         reason: row.isAuthor ? 'author' : 'vote',
@@ -68,4 +70,18 @@ export async function listMyNotifications(userID) {
         createdAt: row.createdAt,
         link: row.isAuthor ? `/me/requests/${row.requestId}` : `/me/products/${row.productId}`,
     }));
+
+    const requirementNotifications = changes.map((row) => ({
+        id: `v${row.id}`,
+        type: 'requirement',
+        featureId: row.featureId,
+        featureTitle: row.featureTitle,
+        version: row.version,
+        change: row.change,
+        createdAt: row.createdAt,
+        link: `/p/${row.productId}/features/${row.featureId}?tab=history`,
+    }));
+
+    return [...statusNotifications, ...requirementNotifications]
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 }

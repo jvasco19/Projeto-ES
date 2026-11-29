@@ -38,11 +38,13 @@ export async function findCriteria(storyId) {
 }
 
 export async function createStory(featureId, { role, goal, benefit }, userId) {
-    await query(
+    const { rows } = await query(
         `INSERT INTO user_stories (feature_id, role, goal, benefit, created_by)
-         VALUES ($1, $2, $3, $4, $5)`,
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id`,
         [featureId, role, goal, benefit, userId]
     );
+    return rows[0].id;
 }
 
 export async function updateStory(storyId, { role, goal, benefit }) {
@@ -75,9 +77,37 @@ export async function updateCriterion(storyId, criterionId, text) {
 }
 
 export async function removeCriterion(storyId, criterionId) {
-    const { rowCount } = await query(
-        'DELETE FROM acceptance_criteria WHERE id = $1 AND story_id = $2',
+    const { rows } = await query(
+        'DELETE FROM acceptance_criteria WHERE id = $1 AND story_id = $2 RETURNING text',
         [criterionId, storyId]
     );
-    return rowCount > 0;
+    return rows[0]?.text ?? null;
+}
+
+export async function addVersion(storyId, change, userId) {
+    await query(
+        `INSERT INTO story_versions (story_id, version_number, role, goal, benefit, criteria, change, changed_by)
+         SELECT s.id,
+                (SELECT COALESCE(MAX(version_number), 0) + 1 FROM story_versions WHERE story_id = s.id),
+                s.role, s.goal, s.benefit,
+                (SELECT COALESCE(array_agg(c.text ORDER BY c.position, c.id), '{}')
+                   FROM acceptance_criteria c WHERE c.story_id = s.id),
+                $2, $3
+           FROM user_stories s
+          WHERE s.id = $1`,
+        [storyId, change, userId]
+    );
+}
+
+export async function findVersions(storyId) {
+    const { rows } = await query(
+        `SELECT v.id, v.version_number AS "version", v.role, v.goal, v.benefit, v.criteria, v.change,
+                u.name AS "changedBy", v.created_at AS "createdAt"
+         FROM story_versions v
+         JOIN users u ON u.id = v.changed_by
+         WHERE v.story_id = $1
+         ORDER BY v.version_number DESC`,
+        [storyId]
+    );
+    return rows;
 }
