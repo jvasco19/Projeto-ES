@@ -102,9 +102,9 @@ describe('Roadmap para clientes', () => {
             const res = await as(lumenCustomer).get(lumenDocs);
             expect(res.status).toBe(200);
             expect(titles(res.body.shortTerm)).toEqual(['Comentários na margem do documento', 'Exportar documentos para PDF com índice automático']);
-            expect(titles(res.body.mediumTerm)).toEqual(['Modo offline no editor']);
-            expect(titles(res.body.longTerm)).toEqual(['Integração com Google Drive']);
-            expect(titles(res.body.done)).toEqual(['Atalhos de teclado', 'Índice automático']);
+            expect(titles(res.body.mediumTerm)).toEqual(['Histórico de versões do documento']);
+            expect(titles(res.body.longTerm)).toEqual(['Assinatura digital de documentos']);
+            expect(titles(res.body.done)).toEqual(['Integração com Google Drive', 'Índice automático']);
         });
 
         it('uma funcionalidade concluída numa release ainda por lançar fica no prazo da release', async () => {

@@ -9,6 +9,7 @@ import RequestDetail from './pages/personal/RequestDetail.jsx'
 import SubmitRequest from './pages/personal/SubmitRequest.jsx'
 import Notifications from './pages/personal/Notifications.jsx'
 import PublicRequests from './pages/personal/PublicRequests.jsx'
+import CustomerRoadmap from './pages/personal/CustomerRoadmap.jsx'
 import Teams from './pages/product/Teams.jsx'
 import Requests from './pages/product/Requests.jsx'
 import Sprints from './pages/product/Sprints.jsx'
@@ -33,6 +34,7 @@ export default function App() {
         <Route path="/me/requests/:requestId" element={<RequestDetail />} />
         <Route path="/me/new/:productId" element={<SubmitRequest />} />
         <Route path="/me/products/:productId" element={<PublicRequests />} />
+        <Route path="/me/roadmap/:productId" element={<CustomerRoadmap />} />
         <Route path="/notifications" element={<Notifications />} />
 
         {/* Area do produto */}
