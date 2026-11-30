@@ -1,5 +1,10 @@
 import * as service from './releases.service.js';
 
+export async function roadmap(req, res) {
+    const result = await service.roadmap(req.member.productId);
+    res.json(result);
+}
+
 export async function list(req, res) {
     const releases = await service.list(req.member.productId);
     res.json(releases);

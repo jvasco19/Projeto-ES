@@ -64,3 +64,16 @@ export async function removeFeature(productId, rawReleaseId, rawFeatureId) {
     await repo.removeFromRelease(feature.id);
     return detail(productId, release.id);
 }
+
+export async function roadmap(productId) {
+    const items = await repo.findRoadmapItems(productId);
+    const inTerm = (term) => items
+        .filter((i) => i.term === term)
+        .map((i) => ({ id: i.id, title: i.title, releaseName: i.releaseName }));
+    return {
+        shortTerm: inTerm('shortTerm'),
+        mediumTerm: inTerm('mediumTerm'),
+        longTerm: inTerm('longTerm'),
+        done: inTerm('done'),
+    };
+}

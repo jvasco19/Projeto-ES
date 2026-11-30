@@ -7,6 +7,12 @@ const TEAM_ROLES = ['product_manager', 'project_manager', 'developer'];
 
 export const releasesRouter = Router();
 
+releasesRouter.get('/products/:productId/roadmap',
+    requireAuth,
+    requireRole('customer'),
+    controller.roadmap
+);
+
 releasesRouter.get('/products/:productId/releases',
     requireAuth,
     requireRole(...TEAM_ROLES),
