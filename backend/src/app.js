@@ -15,6 +15,7 @@ import { featuresRouter } from './modules/features/features.routes.js';
 import { sprintsRouter } from './modules/sprints/sprints.routes.js';
 import { releasesRouter } from './modules/releases/releases.routes.js';
 import { dependenciesRouter } from './modules/dependencies/dependencies.routes.js';
+import { progressRouter } from './modules/progress/progress.routes.js';
 
 
 export const app = express();
@@ -45,6 +46,7 @@ app.use('/api', featuresRouter);
 app.use('/api', sprintsRouter);
 app.use('/api', releasesRouter);
 app.use('/api', dependenciesRouter);
+app.use('/api', progressRouter);
 
 app.use((req, res) => {
   res.status(404).json({error: 'Rota não encontrada', field: null});

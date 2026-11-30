@@ -20,6 +20,7 @@ tags:
   - name: Releases
   - name: User Stories
   - name: Análise de pedidos
+  - name: Progresso
 
 paths:
   /health:
@@ -2005,6 +2006,33 @@ paths:
                 error: O Sprint 14 já começou. Só podes planear um sprint que ainda não começou.
                 field: null
 
+  /products/{productId}/progress:
+    get:
+      tags: [Progresso]
+      summary: Dashboard de progresso do produto
+      description: >
+        A percentagem de conclusão de cada funcionalidade, calculada pela fase em que está
+        (Por fazer 0%, Em curso 33%, Em revisão 67%, Concluído 100%), a velocity dos sprints
+        já iniciados (story points planeados e concluídos) e o burn-down do sprint mais
+        recente, com os pontos por concluir em cada dia e a linha ideal. Os dias que ainda
+        não chegaram têm remaining a null. Se ainda não há nenhum sprint iniciado, hasData
+        é false e o frontend mostra "Ainda não existem dados para apresentar".
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      responses:
+        '200':
+          description: Progresso do produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Progress'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotTeamMember'
+        '404':
+          $ref: '#/components/responses/ProductNotFound'
+
   /products/{productId}/releases:
     get:
       tags: [Releases]
@@ -3463,6 +3491,113 @@ components:
           default: false
       example:
         featureId: 6
+
+    FeatureProgress:
+      type: object
+      properties:
+        id:
+          type: string
+          example: '9'
+        title:
+          type: string
+          example: Notificações por email
+        status:
+          $ref: '#/components/schemas/FeatureStatus'
+        storyPoints:
+          type: integer
+          nullable: true
+          example: 5
+        late:
+          type: boolean
+          description: Ainda não está concluída e a data de fim já passou
+          example: false
+        progress:
+          type: integer
+          description: Percentagem de conclusão pela fase em que está
+          enum: [0, 33, 67, 100]
+          example: 67
+
+    SprintVelocity:
+      type: object
+      properties:
+        id:
+          type: string
+          example: '2'
+        name:
+          type: string
+          example: Sprint 14
+        planned:
+          type: integer
+          description: Story points das funcionalidades do sprint
+          example: 39
+        completed:
+          type: integer
+          description: Story points das funcionalidades do sprint já concluídas
+          example: 5
+
+    BurndownDay:
+      type: object
+      properties:
+        day:
+          type: string
+          format: date
+          example: '2026-11-30'
+        ideal:
+          type: number
+          description: Pontos por concluir se o ritmo fosse sempre igual
+          example: 22.5
+        remaining:
+          type: integer
+          nullable: true
+          description: Pontos por concluir no fim desse dia, ou null se o dia ainda não chegou
+          example: 34
+
+    Burndown:
+      type: object
+      properties:
+        sprintId:
+          type: string
+          example: '2'
+        sprintName:
+          type: string
+          example: Sprint 14
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        committed:
+          type: integer
+          example: 39
+        completed:
+          type: integer
+          example: 5
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/BurndownDay'
+
+    Progress:
+      type: object
+      properties:
+        hasData:
+          type: boolean
+          description: false se o produto ainda não tem nenhum sprint iniciado
+          example: true
+        features:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeatureProgress'
+        velocity:
+          type: array
+          items:
+            $ref: '#/components/schemas/SprintVelocity'
+        burndown:
+          allOf:
+            - $ref: '#/components/schemas/Burndown'
+          nullable: true
+          description: Burn-down do sprint iniciado mais recente, ou null se não há nenhum
 
     ReleaseStatus:
       type: string
