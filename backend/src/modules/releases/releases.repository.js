@@ -18,6 +18,7 @@ const FEATURE_SELECT = `
            rel.name       AS "releaseName",
            to_char(f.start_date, 'YYYY-MM-DD') AS "startDate",
            to_char(f.end_date, 'YYYY-MM-DD')   AS "endDate",
+           COALESCE(f.status <> 'done' AND f.end_date < CURRENT_DATE, false) AS "late",
            t.name         AS "teamName"
       FROM features f
       LEFT JOIN releases rel ON rel.id = f.release_id
