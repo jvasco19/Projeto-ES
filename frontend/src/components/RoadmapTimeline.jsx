@@ -30,7 +30,7 @@ function FeatureBar({ feature, index, start, totalDays, width, locked, onCommit,
   const tip = [
     featureStatus[feature.status].label,
     feature.note,
-    locked ? 'Só o Project Manager muda as datas' : 'Arrasta para mudar as datas',
+    !locked && 'Arrasta para mudar as datas',
   ].filter(Boolean).join(' · ')
 
   function down(ev, mode) {
@@ -135,8 +135,10 @@ function MilestoneMark({ milestone, left, editable, onEdit }) {
       <Popover.Dropdown>
         <Text fw={600} size="sm">{milestone.name}</Text>
         <Text size="xs" c="dimmed">Entrega acordada: {formatDate(milestone.dateIso)}</Text>
-        <Text size="sm" mt="xs" c={milestone.atRisk ? 'red' : undefined}>{milestone.atRisk ? 'Em risco. ' : ''}{milestone.detail}</Text>
-        <Progress value={milestone.progress} color={color} mt="sm" size="sm" />
+        {(milestone.atRisk || milestone.detail) && (
+          <Text size="sm" mt="xs" c={milestone.atRisk ? 'red' : undefined}>{milestone.atRisk ? 'Em risco. ' : ''}{milestone.detail}</Text>
+        )}
+        {milestone.progress != null && <Progress value={milestone.progress} color={color} mt="sm" size="sm" />}
         {editable && (
           <UnstyledButton mt="md" onClick={() => onEdit(milestone)}><Text size="sm" c="stream" fw={500}>Editar milestone</Text></UnstyledButton>
         )}
