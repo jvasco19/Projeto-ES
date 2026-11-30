@@ -50,14 +50,19 @@ describe('Progresso, Velocity e Burn-down', () => {
     });
 
     it('quando uma funcionalidade do sprint é concluída os gráficos são atualizados', async () => {
-        const done = await as(otherTeamDeveloper).patch('/api/products/1/features/9/status').send({ status: 'done' });
+        const statusUrl = '/api/products/1/features/9/status';
+        const done = await as(otherTeamDeveloper).patch(statusUrl).send({ status: 'done' });
         expect(done.status).toBe(200);
-        const res = await as(projectManager).get(url(1));
-        expect(res.body.burndown.completed).toBe(5);
-        expect(byName(res.body.velocity, 'Sprint 14').completed).toBe(5);
-        const today = res.body.burndown.days.filter((d) => d.remaining !== null).at(-1);
-        expect(today.remaining).toBe(34);
-        expect(res.body.features.find((f) => Number(f.id) === 9).progress).toBe(100);
+        try {
+            const res = await as(projectManager).get(url(1));
+            expect(res.body.burndown.completed).toBe(5);
+            expect(byName(res.body.velocity, 'Sprint 14').completed).toBe(5);
+            const today = res.body.burndown.days.filter((d) => d.remaining !== null).at(-1);
+            expect(today.remaining).toBe(34);
+            expect(res.body.features.find((f) => Number(f.id) === 9).progress).toBe(100);
+        } finally {
+            await as(otherTeamDeveloper).patch(statusUrl).send({ status: 'in_review' });
+        }
     });
 
     it('um projeto sem sprints não tem dados para apresentar', async () => {
