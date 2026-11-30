@@ -90,3 +90,23 @@ export async function removeFromRelease(featureId) {
         [featureId]
     );
 }
+
+
+export async function findRoadmapItems(productId) {
+    const { rows } = await query(
+        `SELECT f.id, f.title,
+                r.name AS "releaseName",
+                CASE
+                    WHEN r.status = 'done' THEN 'done'
+                    WHEN r.end_date <= CURRENT_DATE + interval '3 months' THEN 'shortTerm'
+                    WHEN r.end_date <= CURRENT_DATE + interval '6 months' THEN 'mediumTerm'
+                    ELSE 'longTerm'
+                END AS term
+           FROM features f
+           JOIN releases r ON r.id = f.release_id
+          WHERE f.product_id = $1
+          ORDER BY r.end_date NULLS LAST, r.id, f.start_date NULLS LAST, f.id`,
+        [productId]
+    );
+    return rows;
+}

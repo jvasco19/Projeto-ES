@@ -2071,6 +2071,32 @@ paths:
         '404':
           $ref: '#/components/responses/ProductNotFound'
 
+  /products/{productId}/roadmap:
+    get:
+      tags: [Releases]
+      summary: Roadmap do produto para os clientes
+      description: >
+        Só para os clientes do produto. As funcionalidades planeadas em releases, separadas pelo prazo:
+        concluídas quando a release já foi lançada; senão, pela data de entrega da release a contar de hoje
+        (curto prazo até 3 meses, incluindo as releases atrasadas; médio prazo de 3 a 6 meses; longo prazo
+        mais de 6 meses ou sem data). As funcionalidades sem release não aparecem. Cada item só tem o
+        título e a release, sem story points nem equipas.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      responses:
+        '200':
+          description: Roadmap do produto (as quatro listas vêm vazias se ainda não houver releases)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerRoadmap'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotCustomer'
+        '404':
+          $ref: '#/components/responses/ProductNotFound'
+
   /products/{productId}/releases:
     get:
       tags: [Releases]
@@ -3790,6 +3816,43 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/ReleaseFeature'
+
+    RoadmapItem:
+      type: object
+      properties:
+        id:
+          type: string
+          example: '18'
+        title:
+          type: string
+          example: Exportar documentos para PDF com índice automático
+        releaseName:
+          type: string
+          example: v1.5
+
+    CustomerRoadmap:
+      type: object
+      properties:
+        shortTerm:
+          type: array
+          description: Releases por lançar com entrega nos próximos 3 meses ou já atrasadas
+          items:
+            $ref: '#/components/schemas/RoadmapItem'
+        mediumTerm:
+          type: array
+          description: Releases por lançar com entrega entre 3 e 6 meses
+          items:
+            $ref: '#/components/schemas/RoadmapItem'
+        longTerm:
+          type: array
+          description: Releases por lançar com entrega daqui a mais de 6 meses ou sem data
+          items:
+            $ref: '#/components/schemas/RoadmapItem'
+        done:
+          type: array
+          description: Funcionalidades de releases já lançadas
+          items:
+            $ref: '#/components/schemas/RoadmapItem'
 
     AddReleaseFeatureInput:
       type: object
