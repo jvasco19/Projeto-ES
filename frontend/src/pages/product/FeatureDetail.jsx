@@ -539,18 +539,27 @@ function Discussion({ feature, canDecide }) {
   )
 }
 
-function History({ feature }) {
+function History({ feature, productId, featureId }) {
+  const versionsApi = useApi(`/products/${productId}/features/${featureId}/story/versions`)
+  const versions = versionsApi.data ?? []
   return (
     <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
       <Card>
         <Text fw={600} mb="md">Versões dos requisitos</Text>
+        {versionsApi.loading && <Text size="sm" c="dimmed">A carregar as versões…</Text>}
+        {versionsApi.error && <Text size="sm" c="red">{versionsApi.error.message}</Text>}
         <Timeline active={0} bulletSize={22}>
-          {feature.history.map((h) => (
-            <Timeline.Item key={h.version} title={<Text size="sm" fw={500}>{h.version} · {h.change}</Text>}>
-              <Text size="xs" c="dimmed">{h.author} · {h.date}</Text>
+          {versions.map((v) => (
+            <Timeline.Item key={v.id} title={<Text size="sm" fw={500}>v{v.version} · {v.change}</Text>}>
+              <Text size="xs" c="dimmed">{v.changedBy} · {formatDate(v.createdAt)}</Text>
+              <Text size="xs" mt={4}>Como {v.role}, quero {v.goal}, para {v.benefit}.</Text>
+              {v.criteria.map((c, i) => <Text key={i} size="xs" c="dimmed">• {c}</Text>)}
             </Timeline.Item>
           ))}
         </Timeline>
+        {!versionsApi.loading && !versionsApi.error && versions.length === 0 && (
+          <Text size="sm" c="dimmed">Ainda não há User Story, por isso não há versões.</Text>
+        )}
       </Card>
       <Card>
         <Text fw={600} mb="md">Mudanças de estado</Text>
@@ -741,7 +750,7 @@ export default function FeatureDetail() {
             <Tabs.Panel value="story"><StoryTab feature={feature} storyData={storyData} editable={can(role, 'story')} send={sendStory} /></Tabs.Panel>
             <Tabs.Panel value="deps"><Dependencies productId={productId} featureId={featureId} base={base} canEdit={can(role, 'dependencies')} /></Tabs.Panel>
             <Tabs.Panel value="talk"><Discussion feature={feature} canDecide={can(role, 'decision')} /></Tabs.Panel>
-            <Tabs.Panel value="history"><History feature={feature} /></Tabs.Panel>
+            <Tabs.Panel value="history"><History feature={feature} productId={productId} featureId={featureId} /></Tabs.Panel>
           </Tabs>
         </Grid.Col>
         <Grid.Col span={{ base: 12, lg: 4 }} order={{ base: 1, lg: 2 }}>

@@ -67,3 +67,24 @@ export async function findNotificationsForUser(userID) {
     );
     return rows;
 }
+
+export async function findRequirementChangesForUser(userID) {
+    const { rows } = await query(
+        `SELECT v.id, v.version_number AS "version", v.change, v.created_at AS "createdAt",
+        f.id AS "featureId", f.title AS "featureTitle", f.product_id AS "productId"
+        FROM story_versions v
+        JOIN user_stories s ON s.id = v.story_id
+        JOIN features f ON f.id = s.feature_id
+        WHERE v.version_number > 1
+        AND v.changed_by <> $1
+        AND (f.assignee_id = $1 OR EXISTS (
+            SELECT 1 FROM product_members m
+            WHERE m.user_id = $1 AND m.product_id = f.product_id
+            AND m.role = 'developer' AND m.team_id = f.team_id
+        ))
+        ORDER BY v.created_at DESC, v.id DESC
+        LIMIT 50`,
+        [userID]
+    );
+    return rows;
+}
