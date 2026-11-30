@@ -14,6 +14,7 @@ import Requests from './pages/product/Requests.jsx'
 import Sprints from './pages/product/Sprints.jsx'
 import Backlog from './pages/product/Backlog.jsx'
 import FeatureDetail from './pages/product/FeatureDetail.jsx'
+import Overview from './pages/product/Overview.jsx'
 import Roadmap from './pages/product/Roadmap.jsx'
 
 export default function App() {
@@ -35,6 +36,7 @@ export default function App() {
         <Route path="/notifications" element={<Notifications />} />
 
         {/* Area do produto */}
+        <Route path="/p/:productId" element={<Overview />} />
         <Route path="/p/:productId/requests" element={<Requests />} />
         <Route path="/p/:productId/teams" element={<Teams />} />
         <Route path="/p/:productId/backlog" element={<Backlog />} />
