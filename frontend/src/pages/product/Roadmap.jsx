@@ -244,7 +244,7 @@ export default function Roadmap() {
               </Group>
 
               {releaseList.length === 0 ? (
-                <Empty icon="timeline" title="Ainda não existem releases"
+                <Empty icon="timeline" title="Ainda não existem itens planeados"
                   description="As releases são planeadas pelo Project Manager (Scrum Master)." />
               ) : (
                 <ScrollArea type="auto" offsetScrollbars="x">
