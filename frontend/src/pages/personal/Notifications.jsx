@@ -18,6 +18,15 @@ const types = {
 }
 
 function describe(n) {
+  if (n.type === 'risk') {
+    return { title: `Milestone "${n.milestoneName}" em risco`, detail: `${n.productName} · ${n.detail}` }
+  }
+  if (n.type === 'stale') {
+    return {
+      title: `Pedido R-${n.requestId} parado há ${n.days} dias`,
+      detail: `${n.productName} · estado "${requestStatus[n.status]?.label ?? n.status}" · limite de ${n.limitDays} dias`,
+    }
+  }
   if (n.type === 'requirement') {
     return { title: `Requisitos de F-${n.featureId} alterados (versão ${n.version})`, detail: `${n.featureTitle} · ${n.change}` }
   }

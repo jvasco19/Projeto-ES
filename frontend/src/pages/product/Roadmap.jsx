@@ -5,7 +5,7 @@ import dayjs from 'dayjs'
 import { DndContext, DragOverlay, PointerSensor, pointerWithin, useDraggable, useSensor, useSensors } from '@dnd-kit/core'
 import { BarChart } from '@mantine/charts'
 import {
-  ActionIcon, Alert, Anchor, Button, Card, Drawer, Grid, Group, Progress, ScrollArea, SegmentedControl, Select, Stack, Text,
+  ActionIcon, Alert, Anchor, Badge, Button, Card, Drawer, Grid, Group, Progress, ScrollArea, SegmentedControl, Select, Stack, Text,
 } from '@mantine/core'
 import { Icon } from '../../components/Icon.jsx'
 import { RoadmapTimeline } from '../../components/RoadmapTimeline.jsx'
@@ -298,8 +298,11 @@ export default function Roadmap() {
             {milestoneList.map((ms) => (
               <Group key={ms.id} px="md" py="sm" wrap="nowrap" style={{ borderTop: '1px solid var(--ws-border)' }}>
                 <div style={{ minWidth: 0 }}>
-                  <Text size="sm" fw={500}>{ms.name}</Text>
-                  <Text size="xs" c="dimmed">{formatDate(ms.dateIso)}</Text>
+                  <Group gap={6}>
+                    <Text size="sm" fw={500}>{ms.name}</Text>
+                    {ms.atRisk && <Badge color="red" size="xs">Em risco</Badge>}
+                  </Group>
+                  <Text size="xs" c="dimmed">{formatDate(ms.dateIso)} · {ms.detail}</Text>
                 </div>
               </Group>
             ))}
