@@ -412,6 +412,8 @@ paths:
         pedidos públicos em que votou (só as feitas depois do voto), com type status.
         Para os developers, também as alterações aos requisitos das funcionalidades
         da sua equipa ou atribuídas a eles, feitas por outra pessoa, com type requirement.
+        Para o Project Manager, os alertas dos produtos que gere: as milestones em risco, com type risk,
+        e os pedidos submetidos ou em análise há mais de 7 dias no mesmo estado, com type stale.
         Da mais recente para a mais antiga (no máximo 50 de cada tipo).
       responses:
         '200':
@@ -1718,6 +1720,12 @@ paths:
     get:
       tags: [Equipas]
       summary: Lista as milestones do produto por data de entrega
+      description: >
+        Cada milestone traz o progresso e se está em risco. O ritmo é a média de story points
+        concluídos nos sprints que já terminaram. A milestone está em risco quando o ritmo não chega
+        para os pontos que faltam nas releases ligadas a ela até à data de entrega, ou quando a data
+        chegou e ainda faltam pontos. Sem sprints terminados ou sem funcionalidades com story points
+        não fica em risco.
       parameters:
         - $ref: '#/components/parameters/ProductId'
       responses:
@@ -1728,7 +1736,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/Milestone'
+                  $ref: '#/components/schemas/MilestoneRisk'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2755,34 +2763,77 @@ components:
       properties:
         id:
           type: string
-          description: Id da mudança de estado, ou v seguido do id da versão dos requisitos
+          description: >
+            Id da mudança de estado, v seguido do id da versão dos requisitos, m seguido do id
+            da milestone em risco ou s seguido do id do pedido parado
           example: '17'
         type:
           type: string
-          enum: [status, requirement]
-          description: status para os pedidos, requirement para alterações aos requisitos
+          enum: [status, requirement, risk, stale]
+          description: >
+            status para os pedidos, requirement para alterações aos requisitos, risk para as
+            milestones em risco e stale para os pedidos parados
         reason:
           type: string
           enum: [author, vote]
           description: Só no type status. author se o utilizador é o autor do pedido, vote se votou nele
         requestId:
           type: string
+          description: Nos types status e stale
           example: '6'
         requestTitle:
           type: string
+          description: Nos types status e stale
           example: Relatório de comissões por vendedor
         status:
           $ref: '#/components/schemas/RequestStatus'
         createdAt:
           type: string
           format: date-time
+          description: >
+            No type risk é a hora em que as notificações foram lidas da API; no type stale é o dia
+            em que o pedido passou o limite
         link:
           type: string
           description: >
             Para o autor, o detalhe do pedido (/me/requests/{id}); para quem votou,
             os pedidos públicos do produto (/me/products/{productId}); nas alterações
-            aos requisitos, o histórico da funcionalidade
+            aos requisitos, o histórico da funcionalidade; no type risk, o roadmap do produto;
+            no type stale, o pedido na análise de pedidos (/p/{productId}/requests?pedido={id})
           example: /me/requests/6
+        productId:
+          type: string
+          description: Nos types risk e stale
+          example: '1'
+        productName:
+          type: string
+          description: Nos types risk e stale
+          example: Atlas CRM
+        milestoneId:
+          type: string
+          description: Só no type risk
+          example: '1'
+        milestoneName:
+          type: string
+          description: Só no type risk
+          example: Lançamento B2B
+        dueDate:
+          type: string
+          format: date
+          description: Só no type risk
+          example: '2026-12-15'
+        detail:
+          type: string
+          description: Só no type risk. Motivo do risco
+          example: Ritmo atual de 13 pts/sprint; necessário 26.
+        days:
+          type: integer
+          description: Só no type stale. Dias desde a última mudança de estado
+          example: 19
+        limitDays:
+          type: integer
+          description: Só no type stale. Dias máximos no mesmo estado antes do alerta
+          example: 7
         featureId:
           type: string
           description: Só no type requirement
@@ -3495,6 +3546,23 @@ components:
           type: string
           format: date
           example: '2027-01-31'
+
+    MilestoneRisk:
+      allOf:
+        - $ref: '#/components/schemas/Milestone'
+        - type: object
+          properties:
+            progress:
+              type: integer
+              description: Percentagem de story points concluídos nas releases ligadas à milestone
+              example: 13
+            atRisk:
+              type: boolean
+              example: true
+            detail:
+              type: string
+              description: Motivo do risco, ou porque não está em risco
+              example: Ritmo atual de 13 pts/sprint; necessário 16.
 
     SprintState:
       type: string
