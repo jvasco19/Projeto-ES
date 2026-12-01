@@ -88,3 +88,36 @@ export async function findRequirementChangesForUser(userID) {
     );
     return rows;
 }
+
+export async function findManagedProducts(userID) {
+    const { rows } = await query(
+        `SELECT p.id, p.name
+        FROM product_members m
+        JOIN products p ON p.id = m.product_id
+        WHERE m.user_id = $1 AND m.role = 'project_manager'
+        ORDER BY p.name`,
+        [userID]
+    );
+    return rows;
+}
+
+export async function findStaleRequestsForUser(userID, maxDays) {
+    const { rows } = await query(
+        `SELECT r.id, r.title, r.status, r.product_id AS "productId", p.name AS "productName",
+        CURRENT_DATE - s.since::date AS "days",
+        s.since + make_interval(days => $2) AS "createdAt"
+        FROM feature_requests r
+        JOIN products p ON p.id = r.product_id
+        JOIN product_members m ON m.product_id = r.product_id AND m.user_id = $1 AND m.role = 'project_manager'
+        CROSS JOIN LATERAL (
+            SELECT COALESCE(MAX(c.changed_at), r.created_at) AS since
+            FROM request_status_changes c
+            WHERE c.request_id = r.id
+        ) s
+        WHERE r.status IN ('submitted', 'in_review')
+        AND CURRENT_DATE - s.since::date > $2
+        ORDER BY s.since, r.id`,
+        [userID, maxDays]
+    );
+    return rows;
+}
