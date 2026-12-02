@@ -13,6 +13,7 @@ const types = {
   risk: { icon: 'warning', color: 'red' },
   stale: { icon: 'schedule', color: 'yellow' },
   mention: { icon: 'alternate_email', color: 'stream' },
+  reply: { icon: 'reply', color: 'stream' },
   requirement: { icon: 'edit_note', color: 'violet' },
   status: { icon: 'published_with_changes', color: 'teal' },
 }
@@ -20,6 +21,9 @@ const types = {
 function describe(n) {
   if (n.type === 'mention') {
     return { title: `${n.authorName} mencionou-te em "${n.featureTitle}"`, detail: n.body }
+  }
+  if (n.type === 'reply') {
+    return { title: `${n.authorName} respondeu ao teu comentário em "${n.featureTitle}"`, detail: n.body }
   }
   if (n.type === 'requirement') {
     return { title: `Requisitos de F-${n.featureId} alterados (versão ${n.version})`, detail: `${n.featureTitle} · ${n.change}` }

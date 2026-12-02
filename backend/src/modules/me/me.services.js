@@ -7,6 +7,7 @@ import {
     findNotificationsForUser,
     findRequirementChangesForUser,
     findMentionsForUser,
+    findRepliesForUser
 } from './me.repository.js';
 
 const NORMAL_PATH = ['submitted', 'in_review', 'approved', 'planned', 'delivered'];
@@ -61,6 +62,7 @@ export async function listMyNotifications(userID) {
     const rows = await findNotificationsForUser(userID);
     const changes = await findRequirementChangesForUser(userID);
     const mentions = await findMentionsForUser(userID);
+    const replies = await findRepliesForUser(userID);
 
     const statusNotifications = rows.map((row) => ({
         id: row.id,
@@ -96,6 +98,18 @@ export async function listMyNotifications(userID) {
         link: `/p/${row.productId}/features/${row.featureId}?tab=talk`,
     }));
 
-    return [...statusNotifications, ...requirementNotifications, ...mentionNotifications]
+    const replyNotifications = replies.map((row) => ({
+        id: `reply-${row.id}`,
+        type: 'reply',
+        productId: row.productId,
+        featureId: row.featureId,
+        featureTitle: row.featureTitle,
+        authorName: row.authorName,
+        body: row.body,
+        createdAt: row.createdAt,
+        link: `/p/${row.productId}/features/${row.featureId}?tab=talk`,
+    }));
+
+    return [...statusNotifications, ...requirementNotifications, ...mentionNotifications, ...replyNotifications]
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 }

@@ -104,3 +104,25 @@ export async function findMentionsForUser(userID) {
     );
     return rows;
 }
+
+// respostas de outras pessoas aos comentários do utilizador
+export async function findRepliesForUser(userID) {
+    const { rows } = await query(
+        `SELECT r.id, r.body, a.name AS "authorName", f.id AS "featureId", f.title AS "featureTitle",
+        f.product_id AS "productId", r.created_at AS "createdAt"
+        FROM comments r
+        JOIN comments c ON c.id = r.parent_id
+        JOIN users a ON a.id = r.author_id
+        JOIN features f ON f.id = r.feature_id
+        WHERE c.author_id = $1
+        AND r.author_id <> $1
+        AND NOT EXISTS (
+            SELECT 1 FROM comment_mentions m
+            WHERE m.comment_id = r.id AND m.user_id = $1
+        )
+        ORDER BY r.created_at DESC, r.id DESC
+        LIMIT 50`,
+        [userID]
+    );
+    return rows;
+}

@@ -80,6 +80,25 @@ describe('Respostas às dúvidas e decisão oficial', () => {
         expect((await as(developer).put(`${comments}/${theirs.id}/official`)).status).toBe(403);
     });
 
+    it('quem fez a dúvida é notificado das respostas, mas não das suas', async () => {
+        const res = await as(developer).get('/api/me/notifications');
+        const replies = res.body.filter((n) => n.type === 'reply');
+        expect(replies.length).toBe(3);
+        expect(replies.every((n) => n.authorName === 'Inês Carvalho')).toBe(true);
+        expect(replies[0].link).toBe('/p/1/features/4?tab=talk');
+
+        const forPm = await as(pm).get('/api/me/notifications');
+        expect(forPm.body.some((n) => n.type === 'reply')).toBe(false);
+    });
+
+    it('uma resposta que menciona o autor da dúvida conta só como menção', async () => {
+        await reply('@Rui confirma se a paginação de 50 te serve.');
+
+        const res = await as(developer).get('/api/me/notifications');
+        expect(res.body.filter((n) => n.type === 'reply').length).toBe(3);
+        expect(res.body.some((n) => n.type === 'mention' && n.body.startsWith('@Rui confirma'))).toBe(true);
+    });
+
     it('desafixar deixa a funcionalidade sem decisão oficial', async () => {
         const list = await as(pm).get(comments);
         const official = list.body.flatMap((c) => c.replies).find((r) => r.isOfficial);
