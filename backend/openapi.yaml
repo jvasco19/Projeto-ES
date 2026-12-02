@@ -1373,8 +1373,8 @@ paths:
       tags: [Discussão]
       summary: Comentários da discussão da User Story
       description: >
-        Comentários da User Story da funcionalidade, do mais antigo para o mais recente.
-        Devolve uma lista vazia se a funcionalidade ainda não tiver User Story.
+        Comentários da User Story da funcionalidade, do mais antigo para o mais recente,
+        cada um com as suas respostas. Devolve uma lista vazia se a funcionalidade ainda não tiver User Story.
         Só para a equipa do produto (não clientes).
       parameters:
         - $ref: '#/components/parameters/ProductId'
@@ -1398,9 +1398,10 @@ paths:
           $ref: '#/components/responses/FeatureNotFound'
     post:
       tags: [Discussão]
-      summary: Publica um comentário na discussão da User Story
+      summary: Publica um comentário ou uma resposta na discussão da User Story
       description: >
-        O texto não pode estar vazio. Para mencionar alguém escreve @ seguido do primeiro
+        Com parentId, é uma resposta a esse comentário; só se responde a comentários
+        principais, não a respostas. O texto não pode estar vazio. Para mencionar alguém escreve @ seguido do primeiro
         nome (@Rui) ou do nome completo sem espaços (@RuiMatos); acentos, maiúsculas e a
         pontuação no fim não contam. Só se pode mencionar a equipa do produto (não clientes).
         Se uma menção não corresponder a ninguém da equipa, o comentário não é guardado
@@ -1425,7 +1426,9 @@ paths:
                 items:
                   $ref: '#/components/schemas/Comment'
         '400':
-          description: Comentário vazio, demasiado longo ou com uma menção a alguém que não é da equipa
+          description: >
+            Comentário vazio, demasiado longo, com uma menção a alguém que não é da equipa,
+            ou resposta a uma resposta (field parentId)
           content:
             application/json:
               schema:
@@ -1444,7 +1447,14 @@ paths:
         '403':
           $ref: '#/components/responses/NotTeamMember'
         '404':
-          $ref: '#/components/responses/FeatureNotFound'
+          description: A funcionalidade ou o comentário respondido não existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Comentário não encontrado
+                field: null
         '409':
           description: A funcionalidade ainda não tem User Story
           content:
@@ -1460,8 +1470,8 @@ paths:
       tags: [Discussão]
       summary: Apaga um comentário
       description: >
-        Só quem escreveu o comentário o pode apagar. As notificações das menções
-        desse comentário também desaparecem. Devolve a discussão atualizada.
+        Só quem escreveu o comentário o pode apagar. As respostas e as notificações
+        das menções desse comentário também desaparecem. Devolve a discussão atualizada.
       parameters:
         - $ref: '#/components/parameters/ProductId'
         - $ref: '#/components/parameters/FeatureId'
@@ -1500,6 +1510,106 @@ paths:
               example:
                 error: Só podes apagar os teus comentários
                 field: null
+        '404':
+          description: A funcionalidade ou o comentário não existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Comentário não encontrado
+                field: null
+
+  /products/{productId}/features/{featureId}/comments/{commentId}/official:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+      - $ref: '#/components/parameters/FeatureId'
+      - name: commentId
+        in: path
+        required: true
+        schema:
+          type: integer
+          example: 5
+    put:
+      tags: [Discussão]
+      summary: Fixa uma resposta como decisão oficial
+      description: >
+        Só para o Product Manager, e só numa resposta escrita por ele. Cada funcionalidade
+        tem no máximo uma decisão oficial: fixar outra resposta substitui a anterior.
+        A decisão fica visível para toda a equipa. Devolve a discussão atualizada.
+      responses:
+        '200':
+          description: Resposta fixada; devolve a discussão
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Comment'
+        '400':
+          description: Id da funcionalidade ou do comentário inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O utilizador não é Product Manager ou a resposta é de outra pessoa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Só podes fixar as tuas próprias respostas
+                field: null
+        '404':
+          description: A funcionalidade ou o comentário não existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Comentário não encontrado
+                field: null
+        '409':
+          description: O comentário não é uma resposta
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Só uma resposta a uma dúvida pode ser a decisão oficial
+                field: null
+    delete:
+      tags: [Discussão]
+      summary: Desafixa a decisão oficial
+      description: >
+        Só para o Product Manager. A resposta continua na discussão, mas deixa de ser
+        a decisão oficial. Devolve a discussão atualizada.
+      responses:
+        '200':
+          description: Decisão desafixada; devolve a discussão
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Comment'
+        '400':
+          description: Id da funcionalidade ou do comentário inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O utilizador não é Product Manager deste produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
           description: A funcionalidade ou o comentário não existe
           content:
@@ -4158,6 +4268,11 @@ components:
           type: string
           maxLength: 2000
           example: '@Inês o limite de linhas aplica-se por folha ou por ficheiro?'
+        parentId:
+          type: integer
+          nullable: true
+          description: Id do comentário a que se responde; sem ele, é um comentário novo
+          example: 4
 
     Comment:
       type: object
@@ -4181,3 +4296,12 @@ components:
           type: boolean
           description: true se o comentário foi escrito pelo utilizador autenticado
           example: false
+        isOfficial:
+          type: boolean
+          description: true se esta resposta é a decisão oficial da funcionalidade
+          example: false
+        replies:
+          type: array
+          description: Respostas ao comentário, da mais antiga para a mais recente (só nos comentários principais)
+          items:
+            $ref: '#/components/schemas/Comment'
