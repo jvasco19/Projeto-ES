@@ -17,6 +17,13 @@ export async function changeStatus(req, res) {
     res.json(feature);
 }
 
+export async function changeTeam(req, res) {
+    const feature = await service.changeTeam(
+        req.member.productId, req.user.id, req.member.role, req.params.featureId, req.body
+    );
+    res.json(feature);
+}
+
 export async function backlog(req, res) {
     const list = await service.backlog(req.member.productId);
     res.json(list);

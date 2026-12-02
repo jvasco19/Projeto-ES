@@ -91,6 +91,61 @@ export async function changeStatus(featureId, fromStatus, toStatus, userId) {
     }
 }
 
+export async function findTeamLog(featureId) {
+    const { rows } = await query(
+        `SELECT c.from_team  AS "fromTeam",
+                c.to_team    AS "toTeam",
+                c.changed_at AS "changedAt",
+                u.name       AS "changedBy"
+           FROM feature_team_changes c
+           JOIN users u ON u.id = c.changed_by
+          WHERE c.feature_id = $1
+          ORDER BY c.changed_at DESC, c.id DESC`,
+        [featureId]
+    );
+    return rows;
+}
+
+// equipa do produto com a carga atual
+export async function findTeamWithLoad(productId, teamId) {
+    const { rows } = await query(
+        `SELECT t.id, t.name, t.capacity,
+                COALESCE(
+                    (SELECT SUM(f.story_points)
+                       FROM features f
+                      WHERE f.team_id = t.id AND f.status <> 'done'),
+                    0
+                )::int AS "load"
+           FROM teams t
+          WHERE t.id = $1 AND t.product_id = $2`,
+        [teamId, productId]
+    );
+    return rows[0] ?? null;
+}
+
+// muda a equipa e regista a mudança no histórico
+export async function changeTeam(featureId, team, fromTeamName, userId) {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        await client.query(
+            'UPDATE features SET team_id = $1, assignee_id = NULL, updated_at = now() WHERE id = $2',
+            [team ? team.id : null, featureId]
+        );
+        await client.query(
+            `INSERT INTO feature_team_changes (feature_id, from_team, to_team, changed_by)
+             VALUES ($1, $2, $3, $4)`,
+            [featureId, fromTeamName, team ? team.name : null, userId]
+        );
+        await client.query('COMMIT');
+    } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+    } finally {
+        client.release();
+    }
+}
+
 const BACKLOG_SELECT = `
     SELECT f.id, f.title, f.status, f.impact, f.effort, f.priority,
            f.story_points     AS "storyPoints",
