@@ -59,8 +59,19 @@ function membersNamed(team, name) {
 }
 
 async function result(featureId, userId) {
-    const comments = await repo.findComments(featureId);
-    return comments.map((c) => ({ ...c, mine: Number(c.authorId) === userId }));
+    const rows = await repo.findComments(featureId);
+    const comments = [];
+    for (const row of rows) {
+        const { parentId, ...item } = row;
+        item.mine = Number(item.authorId) === userId;
+        if (parentId === null) {
+            comments.push({ ...item, replies: [] });
+        } else {
+            const parent = comments.find((c) => c.id === parentId);
+            if (parent) parent.replies.push(item);
+        }
+    }
+    return comments;
 }
 
 export async function list(productId, rawFeatureId, userId) {
@@ -78,6 +89,17 @@ export async function create(productId, rawFeatureId, userId, data = {}) {
         throw new HttpError(400, `Comentário demasiado longo (máximo ${MAX_LENGTH} caracteres)`, 'body');
     }
 
+    // numa resposta, o comentário respondido tem de ser desta funcionalidade e não pode ser outra resposta
+    let parentId = null;
+    if (data.parentId !== undefined && data.parentId !== null) {
+        parentId = parseId(data.parentId, 'parentId');
+        const parent = await repo.findComment(feature.id, parentId);
+        if (!parent) throw new HttpError(404, 'Comentário não encontrado');
+        if (parent.parentId !== null) {
+            throw new HttpError(400, 'Responde ao comentário principal, não a uma resposta', 'parentId');
+        }
+    }
+
     // todas as menções têm de ser da equipa
     const team = await repo.findTeamMembers(productId);
     const mentioned = [];
@@ -92,7 +114,7 @@ export async function create(productId, rawFeatureId, userId, data = {}) {
         }
     }
 
-    await repo.createComment(feature.id, userId, body, mentioned);
+    await repo.createComment(feature.id, userId, parentId, body, mentioned);
     return result(feature.id, userId);
 }
 
@@ -105,5 +127,34 @@ export async function remove(productId, rawFeatureId, rawCommentId, userId) {
     if (Number(comment.authorId) !== userId) throw new HttpError(403, 'Só podes apagar os teus comentários');
 
     await repo.deleteComment(commentId);
+    return result(feature.id, userId);
+}
+
+// o Product Manager fixa uma resposta sua como decisão oficial
+export async function pin(productId, rawFeatureId, rawCommentId, userId) {
+    const feature = await loadFeature(productId, rawFeatureId);
+    const commentId = parseId(rawCommentId, 'commentId');
+
+    const comment = await repo.findComment(feature.id, commentId);
+    if (!comment) throw new HttpError(404, 'Comentário não encontrado');
+    if (comment.parentId === null) {
+        throw new HttpError(409, 'Só uma resposta a uma dúvida pode ser a decisão oficial');
+    }
+    if (Number(comment.authorId) !== userId) {
+        throw new HttpError(403, 'Só podes fixar as tuas próprias respostas');
+    }
+
+    await repo.setOfficial(feature.id, commentId);
+    return result(feature.id, userId);
+}
+
+export async function unpin(productId, rawFeatureId, rawCommentId, userId) {
+    const feature = await loadFeature(productId, rawFeatureId);
+    const commentId = parseId(rawCommentId, 'commentId');
+
+    const comment = await repo.findComment(feature.id, commentId);
+    if (!comment) throw new HttpError(404, 'Comentário não encontrado');
+
+    await repo.clearOfficial(commentId);
     return result(feature.id, userId);
 }

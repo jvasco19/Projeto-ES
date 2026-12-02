@@ -16,3 +16,17 @@ export async function remove(req, res) {
     );
     res.json(result);
 }
+
+export async function pin(req, res) {
+    const result = await service.pin(
+        req.member.productId, req.params.featureId, req.params.commentId, req.user.id
+    );
+    res.json(result);
+}
+
+export async function unpin(req, res) {
+    const result = await service.unpin(
+        req.member.productId, req.params.featureId, req.params.commentId, req.user.id
+    );
+    res.json(result);
+}
