@@ -413,7 +413,9 @@ paths:
         pedidos públicos em que votou (só as feitas depois do voto), com type status.
         Para os developers, também as alterações aos requisitos das funcionalidades
         da sua equipa ou atribuídas a eles, feitas por outra pessoa, com type requirement.
-        Para a equipa do produto, também as menções em comentários, com type mention.
+        Para a equipa do produto, também as menções em comentários, com type mention,
+        e as respostas de outras pessoas aos seus comentários, com type reply (uma resposta
+        que já menciona o utilizador conta só como menção).
         Da mais recente para a mais antiga (no máximo 50 de cada tipo).
       responses:
         '200':
@@ -3011,14 +3013,15 @@ components:
           type: string
           description: >
             Id da mudança de estado, v seguido do id da versão dos requisitos,
-            ou mention- seguido do id do comentário
+            mention- ou reply- seguido do id do comentário
           example: '17'
         type:
           type: string
-          enum: [status, requirement, mention]
+          enum: [status, requirement, mention, reply]
           description: >
             status para os pedidos, requirement para alterações aos requisitos,
-            mention para menções em comentários
+            mention para menções em comentários, reply para respostas aos comentários
+            do utilizador
         reason:
           type: string
           enum: [author, vote]
@@ -3039,16 +3042,16 @@ components:
           description: >
             Para o autor, o detalhe do pedido (/me/requests/{id}); para quem votou,
             os pedidos públicos do produto (/me/products/{productId}); nas alterações
-            aos requisitos, o histórico da funcionalidade; nas menções, a discussão
-            da funcionalidade
+            aos requisitos, o histórico da funcionalidade; nas menções e nas respostas,
+            a discussão da funcionalidade
           example: /me/requests/6
         featureId:
           type: string
-          description: Só nos types requirement e mention
+          description: Só nos types requirement, mention e reply
           example: '3'
         featureTitle:
           type: string
-          description: Só nos types requirement e mention
+          description: Só nos types requirement, mention e reply
           example: Exportação de relatórios para Excel
         version:
           type: integer
@@ -3060,15 +3063,15 @@ components:
           example: Alterou o benefício
         productId:
           type: string
-          description: Só no type mention
+          description: Só nos types mention e reply
           example: '1'
         authorName:
           type: string
-          description: Só no type mention. Quem escreveu o comentário
+          description: Só nos types mention e reply. Quem escreveu o comentário ou a resposta
           example: Rui Matos
         body:
           type: string
-          description: Só no type mention. Texto do comentário
+          description: Só nos types mention e reply. Texto do comentário ou da resposta
           example: '@Inês o limite de linhas aplica-se por folha ou por ficheiro?'
 
     TeamInput:
