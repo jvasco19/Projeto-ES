@@ -88,3 +88,19 @@ export async function findRequirementChangesForUser(userID) {
     );
     return rows;
 }
+
+export async function findMentionsForUser(userID) {
+    const { rows } = await query(
+        `SELECT c.id, c.body, a.name AS "authorName", f.id AS "featureId", f.title AS "featureTitle",
+        f.product_id AS "productId", c.created_at AS "createdAt"
+        FROM comment_mentions m
+        JOIN comments c ON c.id = m.comment_id
+        JOIN users a ON a.id = c.author_id
+        JOIN features f ON f.id = c.feature_id
+        WHERE m.user_id = $1
+        ORDER BY c.created_at DESC, c.id DESC
+        LIMIT 50`,
+        [userID]
+    );
+    return rows;
+}

@@ -18,6 +18,9 @@ const types = {
 }
 
 function describe(n) {
+  if (n.type === 'mention') {
+    return { title: `${n.authorName} mencionou-te em "${n.featureTitle}"`, detail: n.body }
+  }
   if (n.type === 'requirement') {
     return { title: `Requisitos de F-${n.featureId} alterados (versão ${n.version})`, detail: `${n.featureTitle} · ${n.change}` }
   }

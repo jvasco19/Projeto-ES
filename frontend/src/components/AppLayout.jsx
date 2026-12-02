@@ -239,7 +239,7 @@ export function AppLayout() {
     return path === base ? location.pathname === base : location.pathname.startsWith(path)
   }
 
-  // CA1 (US18): cria o produto na API; quem o cria fica como Project Manager e segue para as equipas
+  // cria o produto na API, quem o cria fica como Project Manager e segue para as equipas
   async function createProduct(form) {
     const newProduct = await api('/products', { method: 'POST', body: form })
     setCreated([...created, { ...newProduct, isNew: true }])
