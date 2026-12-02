@@ -241,7 +241,7 @@ export default function Backlog() {
                         index={list.indexOf(f)}
                         canEdit={canEdit}
                         sortable={canEdit && !filtering}
-                        onOpen={() => navigate(`${base}/funcionalidades/${f.id}`)}
+                       onOpen={() => navigate(`${base}/features/${f.id}`)}
                         onScore={(changes) => changeScore(f, changes)}
                       />
                     ))}
