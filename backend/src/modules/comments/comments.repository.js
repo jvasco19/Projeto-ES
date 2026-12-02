@@ -14,7 +14,8 @@ export async function findFeature(productId, featureId) {
 
 export async function findComments(featureId) {
     const { rows } = await query(
-        `SELECT c.id, c.body, c.author_id AS "authorId", u.name AS "authorName", c.created_at AS "createdAt"
+        `SELECT c.id, c.parent_id AS "parentId", c.body, c.author_id AS "authorId", u.name AS "authorName",
+                c.is_official AS "isOfficial", c.created_at AS "createdAt"
          FROM comments c
          JOIN users u ON u.id = c.author_id
          WHERE c.feature_id = $1
@@ -26,7 +27,7 @@ export async function findComments(featureId) {
 
 export async function findComment(featureId, commentId) {
     const { rows } = await query(
-        `SELECT id, author_id AS "authorId"
+        `SELECT id, parent_id AS "parentId", author_id AS "authorId"
          FROM comments
          WHERE id = $1 AND feature_id = $2`,
         [commentId, featureId]
@@ -46,16 +47,15 @@ export async function findTeamMembers(productId) {
     return rows;
 }
 
-// guarda o comentário e as menções juntos
-export async function createComment(featureId, authorId, body, mentionedIds) {
+export async function createComment(featureId, authorId, parentId, body, mentionedIds) {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
         const { rows } = await client.query(
-            `INSERT INTO comments (feature_id, author_id, body)
-             VALUES ($1, $2, $3)
+            `INSERT INTO comments (feature_id, author_id, parent_id, body)
+             VALUES ($1, $2, $3, $4)
              RETURNING id`,
-            [featureId, authorId, body]
+            [featureId, authorId, parentId, body]
         );
         for (const userId of mentionedIds) {
             await client.query(
@@ -74,4 +74,27 @@ export async function createComment(featureId, authorId, body, mentionedIds) {
 
 export async function deleteComment(commentId) {
     await query('DELETE FROM comments WHERE id = $1', [commentId]);
+}
+
+// só há uma decisão oficial por funcionalidade: tira a anterior e fixa a nova
+export async function setOfficial(featureId, commentId) {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        await client.query(
+            'UPDATE comments SET is_official = false WHERE feature_id = $1 AND is_official',
+            [featureId]
+        );
+        await client.query('UPDATE comments SET is_official = true WHERE id = $1', [commentId]);
+        await client.query('COMMIT');
+    } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+    } finally {
+        client.release();
+    }
+}
+
+export async function clearOfficial(commentId) {
+    await query('UPDATE comments SET is_official = false WHERE id = $1', [commentId]);
 }

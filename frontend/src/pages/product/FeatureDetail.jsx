@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Background, Controls, MarkerType, ReactFlow } from '@xyflow/react'
 import {
-  ActionIcon, Alert, Anchor, Avatar, Badge, Breadcrumbs, Button, Card, Grid, Group, Menu, Modal, Select, SimpleGrid,
+  ActionIcon, Alert, Anchor, Avatar, Badge, Breadcrumbs, Button, Card, Grid, Group, Menu, Modal, Paper, Select, SimpleGrid,
   Stack, Tabs, Text, TextInput, Textarea, Timeline, Title, Tooltip, useComputedColorScheme,
 } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
@@ -162,7 +162,7 @@ function Criteria({ items, editable, send }) {
   )
 }
 
-function StoryTab({ feature, storyData, editable, send }) {
+function StoryTab({ feature, storyData, decision, editable, send }) {
   const { request, story, criteria } = storyData
   const [mode, setMode] = useState(null) // 'edit' | 'manual'
 
@@ -214,6 +214,7 @@ function StoryTab({ feature, storyData, editable, send }) {
           </Text>
         </Card>
       )}
+      {story && decision && <OfficialDecision decision={decision} />}
       {story && <Criteria items={criteria} editable={editable} send={send} />}
     </Stack>
   )
@@ -417,7 +418,7 @@ function initials(name = '') {
   return name.split(' ').filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
 }
 
-function Composer({ placeholder, submitLabel, onSubmit, onCancel, compact }) {
+function Composer({ placeholder, submitLabel, published = 'Comentário publicado.', onSubmit, onCancel, compact }) {
   const [text, setText] = useState('')
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -428,7 +429,7 @@ function Composer({ placeholder, submitLabel, onSubmit, onCancel, compact }) {
     setLoading(true)
     try {
       await onSubmit(text)
-      notifySuccess(text.includes('@') ? 'Comentário publicado. As pessoas mencionadas foram notificadas.' : 'Comentário publicado.')
+      notifySuccess(text.includes('@') ? `${published} As pessoas mencionadas foram notificadas.` : published)
       setText('')
     } catch (e) {
       if (e.field === 'body') setError(e.message)
@@ -450,7 +451,28 @@ function Composer({ placeholder, submitLabel, onSubmit, onCancel, compact }) {
   )
 }
 
-function Discussion({ comments, hasStory, send }) {
+// resposta fixada pelo Product Manager, em destaque para toda a equipa
+function OfficialDecision({ decision, onUnpin }) {
+  return (
+    <Paper p="md" withBorder style={{ borderColor: 'var(--mantine-color-teal-5)', background: 'var(--mantine-color-teal-light)' }}>
+      <Group justify="space-between" mb={4}>
+        <Group gap="xs">
+          <Icon name="push_pin" size={18} filled style={{ color: 'var(--mantine-color-teal-7)' }} />
+          <Text size="sm" fw={600}>Decisão oficial</Text>
+        </Group>
+        {onUnpin && (
+          <Button variant="subtle" color="gray" size="compact-xs" onClick={onUnpin}>Desafixar</Button>
+        )}
+      </Group>
+      <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{decision.body}</Text>
+      <Text size="xs" c="dimmed" mt={6}>{decision.authorName} · {formatDateTime(decision.createdAt)}</Text>
+    </Paper>
+  )
+}
+
+function Discussion({ comments, hasStory, decision, canDecide, send }) {
+  const [replyTo, setReplyTo] = useState(null)
+
   async function remove(id) {
     try {
       await send('DELETE', `/${id}`)
@@ -458,6 +480,29 @@ function Discussion({ comments, hasStory, send }) {
     } catch (e) {
       notifyError(e.message, 'Comentário não apagado')
     }
+  }
+
+  async function pin(id) {
+    try {
+      await send('PUT', `/${id}/official`)
+      notifySuccess('Resposta fixada como decisão oficial. Toda a equipa a vê na User Story.')
+    } catch (e) {
+      notifyError(e.message, 'Resposta não fixada')
+    }
+  }
+
+  async function unpin() {
+    try {
+      await send('DELETE', `/${decision.id}/official`)
+      notifySuccess('Decisão oficial removida.')
+    } catch (e) {
+      notifyError(e.message, 'Decisão não removida')
+    }
+  }
+
+  async function reply(parentId, body) {
+    await send('POST', '', { body, parentId })
+    setReplyTo(null)
   }
 
   if (!hasStory) {
@@ -470,6 +515,7 @@ function Discussion({ comments, hasStory, send }) {
 
   return (
     <Stack gap="lg">
+      {decision && <OfficialDecision decision={decision} onUnpin={canDecide ? unpin : null} />}
       {comments.map((c) => (
         <Card key={c.id}>
           <Group gap="sm" align="flex-start" wrap="nowrap">
@@ -484,6 +530,41 @@ function Discussion({ comments, hasStory, send }) {
                 )}
               </Group>
               <Text size="sm" mt={2} style={{ whiteSpace: 'pre-wrap' }}>{c.body}</Text>
+              <Stack gap="sm" mt="sm" pl="md" style={{ borderLeft: '2px solid var(--ws-border)' }}>
+                {c.replies.map((r) => (
+                  <Group key={r.id} gap="sm" align="flex-start" wrap="nowrap">
+                    <Avatar size={26} radius="xl" color="teal">{initials(r.authorName)}</Avatar>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <Group justify="space-between" wrap="nowrap">
+                        <Group gap="xs">
+                          <Text size="sm" fw={600}>{r.authorName}</Text>
+                          <Text size="xs" c="dimmed">{formatDateTime(r.createdAt)}</Text>
+                          {r.isOfficial && <Badge size="xs" color="teal">Decisão oficial</Badge>}
+                        </Group>
+                        {r.mine && (
+                          <ActionIcon variant="subtle" color="gray" size="sm" aria-label="Apagar resposta" onClick={() => remove(r.id)}>
+                            <Icon name="delete" size={16} />
+                          </ActionIcon>
+                        )}
+                      </Group>
+                      <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{r.body}</Text>
+                      {canDecide && r.mine && !r.isOfficial && (
+                        <Button variant="subtle" size="compact-xs" mt={4} leftSection={<Icon name="push_pin" size={14} />} onClick={() => pin(r.id)}>
+                          Fixar como decisão oficial
+                        </Button>
+                      )}
+                    </div>
+                  </Group>
+                ))}
+                {replyTo === c.id ? (
+                  <Composer compact placeholder="Escreve a resposta" submitLabel="Responder" published="Resposta publicada."
+                    onSubmit={(body) => reply(c.id, body)} onCancel={() => setReplyTo(null)} />
+                ) : (
+                  <Button variant="subtle" size="compact-sm" w="fit-content" leftSection={<Icon name="reply" size={16} />} onClick={() => setReplyTo(c.id)}>
+                    Responder
+                  </Button>
+                )}
+              </Stack>
             </div>
           </Group>
         </Card>
@@ -638,6 +719,7 @@ export default function FeatureDetail() {
   }
   const hasStory = Boolean(storyData.story)
   const comments = commentsUpdated ?? commentsApi.data ?? []
+  const decision = comments.flatMap((c) => c.replies).find((r) => r.isOfficial) ?? null
   const nextStatus = f.nextStatus
   const canEdit = can(role, 'editFeature')
 
@@ -713,9 +795,9 @@ export default function FeatureDetail() {
               <Tabs.Tab value="history" leftSection={<Icon name="history" size={18} />}>Histórico</Tabs.Tab>
             </Tabs.List>
             <Tabs.Panel value="trace"><Traceability feature={feature} hasStory={hasStory} /></Tabs.Panel>
-            <Tabs.Panel value="story"><StoryTab feature={feature} storyData={storyData} editable={can(role, 'story')} send={sendStory} /></Tabs.Panel>
+            <Tabs.Panel value="story"><StoryTab feature={feature} storyData={storyData} decision={decision} editable={can(role, 'story')} send={sendStory} /></Tabs.Panel>
             <Tabs.Panel value="deps"><Dependencies productId={productId} featureId={featureId} base={base} canEdit={can(role, 'dependencies')} /></Tabs.Panel>
-            <Tabs.Panel value="talk"><Discussion comments={comments} hasStory={hasStory} send={sendComment} /></Tabs.Panel>
+            <Tabs.Panel value="talk"><Discussion comments={comments} hasStory={hasStory} decision={decision} canDecide={can(role, 'decision')} send={sendComment} /></Tabs.Panel>
             <Tabs.Panel value="history"><History feature={feature} productId={productId} featureId={featureId} /></Tabs.Panel>
           </Tabs>
         </Grid.Col>
