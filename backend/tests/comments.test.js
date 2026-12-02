@@ -5,10 +5,10 @@ describe('Comentários e menções na discussão da User Story', () => {
     let pm, developer, customer, beatriz;
     const comments = '/api/products/1/features/3/comments';
 
-    // notificações de menção que o utilizador já recebeu
+    // menções que o utilizador recebeu nesta discussão
     async function mentionsOf(token) {
         const res = await as(token).get('/api/me/notifications');
-        return res.body.filter((n) => n.type === 'mention');
+        return res.body.filter((n) => n.type === 'mention' && Number(n.featureId) === 3);
     }
 
     beforeAll(async () => {
