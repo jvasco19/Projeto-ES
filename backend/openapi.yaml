@@ -16,6 +16,7 @@ tags:
   - name: Equipas
   - name: Membros
   - name: Funcionalidades
+  - name: Discussão
   - name: Sprints
   - name: Releases
   - name: User Stories
@@ -412,6 +413,7 @@ paths:
         pedidos públicos em que votou (só as feitas depois do voto), com type status.
         Para os developers, também as alterações aos requisitos das funcionalidades
         da sua equipa ou atribuídas a eles, feitas por outra pessoa, com type requirement.
+        Para a equipa do produto, também as menções em comentários, com type mention.
         Da mais recente para a mais antiga (no máximo 50 de cada tipo).
       responses:
         '200':
@@ -1365,6 +1367,148 @@ paths:
           $ref: '#/components/responses/NotTeamMember'
         '404':
           $ref: '#/components/responses/FeatureNotFound'
+
+  /products/{productId}/features/{featureId}/comments:
+    get:
+      tags: [Discussão]
+      summary: Comentários da discussão da User Story
+      description: >
+        Comentários da User Story da funcionalidade, do mais antigo para o mais recente.
+        Devolve uma lista vazia se a funcionalidade ainda não tiver User Story.
+        Só para a equipa do produto (não clientes).
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/FeatureId'
+      responses:
+        '200':
+          description: Comentários da discussão
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Comment'
+        '400':
+          $ref: '#/components/responses/InvalidFeatureId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotTeamMember'
+        '404':
+          $ref: '#/components/responses/FeatureNotFound'
+    post:
+      tags: [Discussão]
+      summary: Publica um comentário na discussão da User Story
+      description: >
+        O texto não pode estar vazio. Para mencionar alguém escreve @ seguido do primeiro
+        nome (@Rui) ou do nome completo sem espaços (@RuiMatos); acentos, maiúsculas e a
+        pontuação no fim não contam. Só se pode mencionar a equipa do produto (não clientes).
+        Se uma menção não corresponder a ninguém da equipa, o comentário não é guardado
+        e ninguém é notificado. Quem é mencionado recebe uma notificação; quem escreve
+        não é notificado das próprias menções. Devolve a discussão atualizada.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/FeatureId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentInput'
+      responses:
+        '201':
+          description: Comentário publicado; devolve todos os comentários
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Comment'
+        '400':
+          description: Comentário vazio, demasiado longo ou com uma menção a alguém que não é da equipa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                vazio:
+                  value:
+                    error: Escreve alguma coisa antes de enviar
+                    field: body
+                mencao:
+                  value:
+                    error: Não encontrámos "@Zé" na equipa. Corrige a menção; nenhuma notificação foi enviada
+                    field: body
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotTeamMember'
+        '404':
+          $ref: '#/components/responses/FeatureNotFound'
+        '409':
+          description: A funcionalidade ainda não tem User Story
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Cria primeiro a User Story para abrir a discussão
+                field: null
+
+  /products/{productId}/features/{featureId}/comments/{commentId}:
+    delete:
+      tags: [Discussão]
+      summary: Apaga um comentário
+      description: >
+        Só quem escreveu o comentário o pode apagar. As notificações das menções
+        desse comentário também desaparecem. Devolve a discussão atualizada.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/FeatureId'
+        - name: commentId
+          in: path
+          required: true
+          schema:
+            type: integer
+            example: 4
+      responses:
+        '200':
+          description: Comentário apagado; devolve os comentários que restam
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Comment'
+        '400':
+          description: Id da funcionalidade ou do comentário inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Id inválido
+                field: commentId
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O comentário é de outra pessoa ou o utilizador é cliente do produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Só podes apagar os teus comentários
+                field: null
+        '404':
+          description: A funcionalidade ou o comentário não existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Comentário não encontrado
+                field: null
 
   /products/{productId}/triage:
     get:
@@ -2755,12 +2899,16 @@ components:
       properties:
         id:
           type: string
-          description: Id da mudança de estado, ou v seguido do id da versão dos requisitos
+          description: >
+            Id da mudança de estado, v seguido do id da versão dos requisitos,
+            ou mention- seguido do id do comentário
           example: '17'
         type:
           type: string
-          enum: [status, requirement]
-          description: status para os pedidos, requirement para alterações aos requisitos
+          enum: [status, requirement, mention]
+          description: >
+            status para os pedidos, requirement para alterações aos requisitos,
+            mention para menções em comentários
         reason:
           type: string
           enum: [author, vote]
@@ -2781,15 +2929,16 @@ components:
           description: >
             Para o autor, o detalhe do pedido (/me/requests/{id}); para quem votou,
             os pedidos públicos do produto (/me/products/{productId}); nas alterações
-            aos requisitos, o histórico da funcionalidade
+            aos requisitos, o histórico da funcionalidade; nas menções, a discussão
+            da funcionalidade
           example: /me/requests/6
         featureId:
           type: string
-          description: Só no type requirement
+          description: Só nos types requirement e mention
           example: '3'
         featureTitle:
           type: string
-          description: Só no type requirement
+          description: Só nos types requirement e mention
           example: Exportação de relatórios para Excel
         version:
           type: integer
@@ -2799,6 +2948,18 @@ components:
           type: string
           description: Só no type requirement. O que mudou
           example: Alterou o benefício
+        productId:
+          type: string
+          description: Só no type mention
+          example: '1'
+        authorName:
+          type: string
+          description: Só no type mention. Quem escreveu o comentário
+          example: Rui Matos
+        body:
+          type: string
+          description: Só no type mention. Texto do comentário
+          example: '@Inês o limite de linhas aplica-se por folha ou por ficheiro?'
 
     TeamInput:
       type: object
@@ -3988,3 +4149,35 @@ components:
           example: 7
       example:
         dependsOnId: 7
+
+    CommentInput:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          maxLength: 2000
+          example: '@Inês o limite de linhas aplica-se por folha ou por ficheiro?'
+
+    Comment:
+      type: object
+      properties:
+        id:
+          type: string
+          example: '4'
+        body:
+          type: string
+          example: '@Inês o limite de linhas aplica-se por folha ou por ficheiro?'
+        authorId:
+          type: string
+          example: '2'
+        authorName:
+          type: string
+          example: Rui Matos
+        createdAt:
+          type: string
+          format: date-time
+        mine:
+          type: boolean
+          description: true se o comentário foi escrito pelo utilizador autenticado
+          example: false

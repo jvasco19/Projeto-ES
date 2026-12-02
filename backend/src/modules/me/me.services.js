@@ -6,6 +6,7 @@ import {
     findStatusChangesByRequest,
     findNotificationsForUser,
     findRequirementChangesForUser,
+    findMentionsForUser,
 } from './me.repository.js';
 
 const NORMAL_PATH = ['submitted', 'in_review', 'approved', 'planned', 'delivered'];
@@ -59,6 +60,7 @@ function buildTimeline(currentStatus, changes) {
 export async function listMyNotifications(userID) {
     const rows = await findNotificationsForUser(userID);
     const changes = await findRequirementChangesForUser(userID);
+    const mentions = await findMentionsForUser(userID);
 
     const statusNotifications = rows.map((row) => ({
         id: row.id,
@@ -82,6 +84,18 @@ export async function listMyNotifications(userID) {
         link: `/p/${row.productId}/features/${row.featureId}?tab=history`,
     }));
 
-    return [...statusNotifications, ...requirementNotifications]
+    const mentionNotifications = mentions.map((row) => ({
+        id: `mention-${row.id}`,
+        type: 'mention',
+        productId: row.productId,
+        featureId: row.featureId,
+        featureTitle: row.featureTitle,
+        authorName: row.authorName,
+        body: row.body,
+        createdAt: row.createdAt,
+        link: `/p/${row.productId}/features/${row.featureId}?tab=talk`,
+    }));
+
+    return [...statusNotifications, ...requirementNotifications, ...mentionNotifications]
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 }
