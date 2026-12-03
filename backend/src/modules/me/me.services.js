@@ -1,4 +1,5 @@
 import { HttpError } from '../../utils/HttpError.js';
+import * as milestones from '../milestones/milestones.service.js';
 import {
     findRequestsByAuthor,
     findRequestById,
@@ -6,12 +7,15 @@ import {
     findStatusChangesByRequest,
     findNotificationsForUser,
     findRequirementChangesForUser,
+    findManagedProducts,
+    findStaleRequestsForUser,
     findMentionsForUser,
-    findRepliesForUser
+    findRepliesForUser,
 } from './me.repository.js';
 
 const NORMAL_PATH = ['submitted', 'in_review', 'approved', 'planned', 'delivered'];
 const REJECTED_PATH = ['submitted', 'in_review', 'rejected'];
+const STALE_DAYS = 7;
 
 export async function listMyRequests(userID) {
     return findRequestsByAuthor(userID);
@@ -86,6 +90,22 @@ export async function listMyNotifications(userID) {
         link: `/p/${row.productId}/features/${row.featureId}?tab=history`,
     }));
 
+    const riskNotifications = await listRiskAlerts(userID);
+
+    const staleNotifications = (await findStaleRequestsForUser(userID, STALE_DAYS)).map((row) => ({
+        id: `s${row.id}`,
+        type: 'stale',
+        requestId: row.id,
+        requestTitle: row.title,
+        status: row.status,
+        days: row.days,
+        limitDays: STALE_DAYS,
+        productId: row.productId,
+        productName: row.productName,
+        createdAt: row.createdAt,
+        link: `/p/${row.productId}/requests?pedido=${row.id}`,
+    }));
+
     const mentionNotifications = mentions.map((row) => ({
         id: `mention-${row.id}`,
         type: 'mention',
@@ -110,6 +130,34 @@ export async function listMyNotifications(userID) {
         link: `/p/${row.productId}/features/${row.featureId}?tab=talk`,
     }));
 
-    return [...statusNotifications, ...requirementNotifications, ...mentionNotifications, ...replyNotifications]
-        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    return [
+        ...riskNotifications,
+        ...staleNotifications,
+        ...statusNotifications,
+        ...requirementNotifications,
+        ...mentionNotifications,
+        ...replyNotifications,
+    ].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+}
+
+async function listRiskAlerts(userID) {
+    const products = await findManagedProducts(userID);
+    const createdAt = new Date().toISOString();
+    const alerts = [];
+    for (const product of products) {
+        const atRisk = (await milestones.list(product.id)).filter((m) => m.atRisk);
+        alerts.push(...atRisk.map((m) => ({
+            id: `m${m.id}`,
+            type: 'risk',
+            milestoneId: m.id,
+            milestoneName: m.name,
+            dueDate: m.dueDate,
+            detail: m.detail,
+            productId: product.id,
+            productName: product.name,
+            createdAt,
+            link: `/p/${product.id}/roadmap`,
+        })));
+    }
+    return alerts;
 }

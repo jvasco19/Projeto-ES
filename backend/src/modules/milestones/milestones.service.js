@@ -57,8 +57,31 @@ async function save(work) {
     }
 }
 
+function risk(milestone, pace) {
+    const remaining = milestone.totalPoints - milestone.donePoints;
+    const progress = milestone.totalPoints ? Math.round((milestone.donePoints / milestone.totalPoints) * 100) : 0;
+    const result = (atRisk, detail) => ({
+        id: milestone.id, name: milestone.name, dueDate: milestone.dueDate, progress, atRisk, detail,
+    });
+
+    if (milestone.totalPoints === 0) return result(false, 'Ainda sem funcionalidades com story points.');
+    if (remaining === 0) return result(false, 'Todas as funcionalidades estão concluídas.');
+    if (milestone.daysLeft <= 0) return result(true, `A data de entrega chegou e faltam ${remaining} pontos.`);
+    if (pace.closedSprints === 0) return result(false, 'Ainda não há sprints terminados para calcular o ritmo.');
+
+    const sprintsLeft = milestone.daysLeft / pace.sprintDays;
+    const needed = Math.ceil(remaining / sprintsLeft);
+    const current = Math.round(pace.pointsPerSprint);
+    if (remaining > pace.pointsPerSprint * sprintsLeft) {
+        return result(true, `Ritmo atual de ${current} pts/sprint; necessário ${needed}.`);
+    }
+    return result(false, 'Dentro do ritmo previsto.');
+}
+
 export async function list(productId) {
-    return repo.findMilestones(productId);
+    const milestones = await repo.findMilestonesWork(productId);
+    const pace = await repo.findPace(productId);
+    return milestones.map((m) => risk(m, pace));
 }
 
 export async function create(productId, data = {}) {

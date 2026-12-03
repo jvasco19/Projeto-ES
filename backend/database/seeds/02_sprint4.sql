@@ -240,3 +240,40 @@ FROM (VALUES
 ) AS c(position, text)
 JOIN features f      ON f.title = 'Exportação de relatórios para Excel'
 JOIN user_stories us ON us.feature_id = f.id;
+
+-- Releases e funcionalidades do Lumen Docs
+INSERT INTO milestones (product_id, name, due_date)
+SELECT p.id, m.name, (CURRENT_DATE + make_interval(months => m.due_months))::date
+FROM (VALUES
+  ('Exportação em PDF',    1),
+  ('Histórico de versões', 4)
+) AS m(name, due_months)
+JOIN products p ON p.link_token = 'lmn-2WQ7RB';
+
+INSERT INTO releases (product_id, milestone_id, name, objective, start_date, end_date, status)
+SELECT p.id, ms.id, r.name, r.objective,
+       (CURRENT_DATE + make_interval(months => r.start_months))::date,
+       (CURRENT_DATE + make_interval(months => r.end_months))::date,
+       r.status::release_status
+FROM (VALUES
+  ('v1.4', NULL,                   'Documentos longos e Google Drive',       -4, -2, 'done'),
+  ('v1.5', 'Exportação em PDF',    'Exportação e partilha de documentos',    -1,  1, 'in_progress'),
+  ('v1.6', 'Histórico de versões', 'Recuperar versões anteriores',             2,  4, 'planned'),
+  ('v2.0', NULL,                   'Documentos com validade legal',            6,  9, 'planned')
+) AS r(name, milestone, objective, start_months, end_months, status)
+JOIN products p ON p.link_token = 'lmn-2WQ7RB'
+LEFT JOIN milestones ms ON ms.product_id = p.id AND ms.name = r.milestone;
+
+INSERT INTO features (product_id, release_id, title, status, story_points, start_date, end_date)
+SELECT p.id, rel.id, f.title, f.status::feature_status, f.story_points, rel.start_date, rel.end_date
+FROM (VALUES
+  ('Índice automático',                                   'v1.4', 'done',        5),
+  ('Integração com Google Drive',                         'v1.4', 'done',        8),
+  ('Exportar documentos para PDF com índice automático', 'v1.5', 'in_progress', 34),
+  ('Comentários na margem do documento',                 'v1.5', 'done',        5),
+  ('Histórico de versões do documento',                   'v1.6', 'todo',        8),
+  ('Assinatura digital de documentos',                    'v2.0', 'todo',        13),
+  ('Modelos de documentos',                               NULL,   'todo',        NULL)
+) AS f(title, release, status, story_points)
+JOIN products p ON p.link_token = 'lmn-2WQ7RB'
+LEFT JOIN releases rel ON rel.product_id = p.id AND rel.name = f.release;
