@@ -25,6 +25,12 @@ featuresRouter.patch('/products/:productId/features/:featureId/status',
     controller.changeStatus
 );
 
+featuresRouter.patch('/products/:productId/features/:featureId/team',
+    requireAuth,
+    requireRole('project_manager'),
+    controller.changeTeam
+);
+
 featuresRouter.get('/products/:productId/backlog',
     requireAuth,
     requireRole(...TEAM_ROLES),

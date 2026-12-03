@@ -1,7 +1,7 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Anchor, Badge, Divider, Group, NumberInput, Select, Stack, Text } from '@mantine/core'
-import { teams } from '../data/mockData.js'
-import { notifyError, notifyInfo, notifySuccess } from '../lib/feedback.jsx'
+import { Anchor, Badge, Button, Divider, Group, Modal, NumberInput, Select, Stack, Text } from '@mantine/core'
+import { notifyError, notifySuccess } from '../lib/feedback.jsx'
 import { can, featureFlow, featureStatus, fibonacci } from '../lib/labels.js'
 import { MemberPicker } from './MemberPicker.jsx'
 
@@ -14,7 +14,61 @@ function Row({ label, children }) {
   )
 }
 
-export function FeatureProperties({ feature, role, base, onChange, onStatusChange }) {
+// equipa com a carga atual; se passar a capacidade, pede confirmação antes de atribuir
+function TeamSelect({ feature, teams, onTeamChange }) {
+  const [pending, setPending] = useState(null)
+  const [saving, setSaving] = useState(false)
+
+  const points = feature.status === 'done' ? 0 : (feature.storyPoints ?? 0)
+
+  async function assign(team, confirm) {
+    setSaving(true)
+    try {
+      await onTeamChange(team.id, confirm)
+      notifySuccess(feature.team ? `Equipa mudou de ${feature.team} para ${team.name}. Registado no histórico.` : `Atribuída à equipa ${team.name}.`)
+      setPending(null)
+    } catch (e) {
+      if (e.field === 'confirm') setPending(team)
+      else notifyError(e.message, 'Equipa não atribuída')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function choose(value) {
+    const team = teams.find((t) => String(t.id) === value)
+    if (!team || team.name === feature.team) return
+    const overloaded = team.load >= team.capacity || team.load + points > team.capacity
+    if (overloaded) setPending(team)
+    else assign(team, false)
+  }
+
+  return (
+    <>
+      <Select size="xs" w={160} placeholder="Por atribuir" aria-label="Equipa" allowDeselect={false}
+        data={teams.map((t) => ({ value: String(t.id), label: `${t.name} · ${t.load}/${t.capacity} pts` }))}
+        value={feature.teamId ? String(feature.teamId) : null}
+        onChange={choose} />
+      <Modal opened={!!pending} onClose={() => setPending(null)} title="Equipa sobrecarregada">
+        {pending && (
+          <Stack>
+            <Text size="sm">
+              A equipa {pending.name} já tem {pending.load} de {pending.capacity} pontos. Com esta funcionalidade
+              ({points} pontos) fica com {pending.load + points} de {pending.capacity}.
+            </Text>
+            <Text size="sm">Queres atribuí-la mesmo assim?</Text>
+            <Group justify="flex-end">
+              <Button variant="default" onClick={() => setPending(null)}>Cancelar</Button>
+              <Button color="yellow" loading={saving} onClick={() => assign(pending, true)}>Atribuir mesmo assim</Button>
+            </Group>
+          </Stack>
+        )}
+      </Modal>
+    </>
+  )
+}
+
+export function FeatureProperties({ feature, role, base, teams, onChange, onStatusChange, onTeamChange }) {
   function set(changes, message) {
     onChange({ ...feature, ...changes })
     notifySuccess(message)
@@ -56,14 +110,11 @@ export function FeatureProperties({ feature, role, base, onChange, onStatusChang
         )}
       </Row>
       <Row label="Equipa">
-        <Select size="xs" w={160} placeholder="Por atribuir" disabled={!can(role, 'assignTeam')} aria-label="Equipa"
-          data={teams.map((t) => ({ value: t.name, label: `${t.name} · ${t.load}/${t.capacity} pts` }))}
-          value={feature.team}
-          onChange={(v) => {
-            const team = teams.find((t) => t.name === v)
-            if (team && team.load >= team.capacity) notifyInfo(`A equipa ${v} já está no limite da capacidade.`, 'Atenção')
-            set({ team: v, assignee: null }, feature.team ? `Equipa mudou de ${feature.team} para ${v}. Registado no histórico.` : `Atribuída à equipa ${v}.`)
-          }} />
+        {teams && onTeamChange && can(role, 'assignTeam') ? (
+          <TeamSelect feature={feature} teams={teams} onTeamChange={onTeamChange} />
+        ) : (
+          <Text size="sm" c={feature.team ? undefined : 'dimmed'}>{feature.team ?? 'Por atribuir'}</Text>
+        )}
       </Row>
       <Divider my={6} />
       <Row label="Sprint">

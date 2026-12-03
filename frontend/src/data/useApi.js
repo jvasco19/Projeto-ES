@@ -3,16 +3,17 @@ import { api } from '../lib/api.js'
 
 // Le dados da API: devolve { loading, data, error }
 export function useApi(path) {
-  const [state, setState] = useState({ loading: true, data: null, error: null })
+  const [state, setState] = useState({ path: null, data: null, error: null })
 
   useEffect(() => {
     let active = true
-    setState({ loading: true, data: null, error: null })
     api(path)
-      .then((data) => active && setState({ loading: false, data, error: null }))
-      .catch((error) => active && setState({ loading: false, data: null, error }))
+      .then((data) => active && setState({ path, data, error: null }))
+      .catch((error) => active && setState({ path, data: null, error }))
     return () => { active = false }
   }, [path])
 
-  return state
+  // enquanto não chega a resposta do caminho atual, está a carregar
+  if (state.path !== path) return { loading: true, data: null, error: null }
+  return { loading: false, data: state.data, error: state.error }
 }

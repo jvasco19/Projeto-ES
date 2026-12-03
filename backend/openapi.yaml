@@ -16,6 +16,7 @@ tags:
   - name: Equipas
   - name: Membros
   - name: Funcionalidades
+  - name: Discussão
   - name: Sprints
   - name: Releases
   - name: User Stories
@@ -412,6 +413,9 @@ paths:
         pedidos públicos em que votou (só as feitas depois do voto), com type status.
         Para os developers, também as alterações aos requisitos das funcionalidades
         da sua equipa ou atribuídas a eles, feitas por outra pessoa, com type requirement.
+        Para a equipa do produto, também as menções em comentários, com type mention,
+        e as respostas de outras pessoas aos seus comentários, com type reply (uma resposta
+        que já menciona o utilizador conta só como menção).
         Para o Project Manager, os alertas dos produtos que gere: as milestones em risco, com type risk,
         e os pedidos submetidos ou em análise há mais de 7 dias no mesmo estado, com type stale.
         Da mais recente para a mais antiga (no máximo 50 de cada tipo).
@@ -929,6 +933,63 @@ paths:
                 error: O estado foi alterado por outra pessoa. Atualiza a página.
                 field: null
 
+  /products/{productId}/features/{featureId}/team:
+    patch:
+      tags: [Funcionalidades]
+      summary: Atribui a funcionalidade a uma equipa
+      description: >
+        Só para o Project Manager. Se a equipa já estiver no limite da capacidade, ou se
+        passar a capacidade com os story points da funcionalidade, só atribui com confirm
+        a true. A equipa anterior é substituída, o responsável sai (era da equipa anterior)
+        e a mudança fica registada no histórico. Devolve a funcionalidade atualizada.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/FeatureId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeFeatureTeamInput'
+      responses:
+        '200':
+          description: Equipa atribuída
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeatureDetail'
+        '400':
+          description: Id inválido, equipa de outro produto ou a mesma equipa que já tem
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: A funcionalidade já está atribuída à equipa Growth
+                field: teamId
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O utilizador não é Project Manager deste produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Nao tens permissao para esta acao
+                field: null
+        '404':
+          $ref: '#/components/responses/FeatureNotFound'
+        '409':
+          description: A equipa fica acima da capacidade e não foi enviada confirmação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: 'A equipa Core fica sobrecarregada: passa a ter 42 de 40 pontos. Confirma para atribuir mesmo assim.'
+                field: confirm
+
   /products/{productId}/backlog:
     get:
       tags: [Funcionalidades]
@@ -1367,6 +1428,258 @@ paths:
           $ref: '#/components/responses/NotTeamMember'
         '404':
           $ref: '#/components/responses/FeatureNotFound'
+
+  /products/{productId}/features/{featureId}/comments:
+    get:
+      tags: [Discussão]
+      summary: Comentários da discussão da User Story
+      description: >
+        Comentários da User Story da funcionalidade, do mais antigo para o mais recente,
+        cada um com as suas respostas. Devolve uma lista vazia se a funcionalidade ainda não tiver User Story.
+        Só para a equipa do produto (não clientes).
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/FeatureId'
+      responses:
+        '200':
+          description: Comentários da discussão
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Comment'
+        '400':
+          $ref: '#/components/responses/InvalidFeatureId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotTeamMember'
+        '404':
+          $ref: '#/components/responses/FeatureNotFound'
+    post:
+      tags: [Discussão]
+      summary: Publica um comentário ou uma resposta na discussão da User Story
+      description: >
+        Com parentId, é uma resposta a esse comentário; só se responde a comentários
+        principais, não a respostas. O texto não pode estar vazio. Para mencionar alguém escreve @ seguido do primeiro
+        nome (@Rui) ou do nome completo sem espaços (@RuiMatos); acentos, maiúsculas e a
+        pontuação no fim não contam. Só se pode mencionar a equipa do produto (não clientes).
+        Se uma menção não corresponder a ninguém da equipa, o comentário não é guardado
+        e ninguém é notificado. Quem é mencionado recebe uma notificação; quem escreve
+        não é notificado das próprias menções. Devolve a discussão atualizada.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/FeatureId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentInput'
+      responses:
+        '201':
+          description: Comentário publicado; devolve todos os comentários
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Comment'
+        '400':
+          description: >
+            Comentário vazio, demasiado longo, com uma menção a alguém que não é da equipa,
+            ou resposta a uma resposta (field parentId)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                vazio:
+                  value:
+                    error: Escreve alguma coisa antes de enviar
+                    field: body
+                mencao:
+                  value:
+                    error: Não encontrámos "@Zé" na equipa. Corrige a menção; nenhuma notificação foi enviada
+                    field: body
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotTeamMember'
+        '404':
+          description: A funcionalidade ou o comentário respondido não existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Comentário não encontrado
+                field: null
+        '409':
+          description: A funcionalidade ainda não tem User Story
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Cria primeiro a User Story para abrir a discussão
+                field: null
+
+  /products/{productId}/features/{featureId}/comments/{commentId}:
+    delete:
+      tags: [Discussão]
+      summary: Apaga um comentário
+      description: >
+        Só quem escreveu o comentário o pode apagar. As respostas e as notificações
+        das menções desse comentário também desaparecem. Devolve a discussão atualizada.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/FeatureId'
+        - name: commentId
+          in: path
+          required: true
+          schema:
+            type: integer
+            example: 4
+      responses:
+        '200':
+          description: Comentário apagado; devolve os comentários que restam
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Comment'
+        '400':
+          description: Id da funcionalidade ou do comentário inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Id inválido
+                field: commentId
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O comentário é de outra pessoa ou o utilizador é cliente do produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Só podes apagar os teus comentários
+                field: null
+        '404':
+          description: A funcionalidade ou o comentário não existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Comentário não encontrado
+                field: null
+
+  /products/{productId}/features/{featureId}/comments/{commentId}/official:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+      - $ref: '#/components/parameters/FeatureId'
+      - name: commentId
+        in: path
+        required: true
+        schema:
+          type: integer
+          example: 5
+    put:
+      tags: [Discussão]
+      summary: Fixa uma resposta como decisão oficial
+      description: >
+        Só para o Product Manager, e só numa resposta escrita por ele. Cada funcionalidade
+        tem no máximo uma decisão oficial: fixar outra resposta substitui a anterior.
+        A decisão fica visível para toda a equipa. Devolve a discussão atualizada.
+      responses:
+        '200':
+          description: Resposta fixada; devolve a discussão
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Comment'
+        '400':
+          description: Id da funcionalidade ou do comentário inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O utilizador não é Product Manager ou a resposta é de outra pessoa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Só podes fixar as tuas próprias respostas
+                field: null
+        '404':
+          description: A funcionalidade ou o comentário não existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Comentário não encontrado
+                field: null
+        '409':
+          description: O comentário não é uma resposta
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Só uma resposta a uma dúvida pode ser a decisão oficial
+                field: null
+    delete:
+      tags: [Discussão]
+      summary: Desafixa a decisão oficial
+      description: >
+        Só para o Product Manager. A resposta continua na discussão, mas deixa de ser
+        a decisão oficial. Devolve a discussão atualizada.
+      responses:
+        '200':
+          description: Decisão desafixada; devolve a discussão
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Comment'
+        '400':
+          description: Id da funcionalidade ou do comentário inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O utilizador não é Product Manager deste produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: A funcionalidade ou o comentário não existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Comentário não encontrado
+                field: null
 
   /products/{productId}/triage:
     get:
@@ -2765,14 +3078,16 @@ components:
           type: string
           description: >
             Id da mudança de estado, v seguido do id da versão dos requisitos, m seguido do id
-            da milestone em risco ou s seguido do id do pedido parado
+            da milestone em risco, s seguido do id do pedido parado, ou mention- ou reply-
+            seguido do id do comentário
           example: '17'
         type:
           type: string
-          enum: [status, requirement, risk, stale]
+          enum: [status, requirement, risk, stale, mention, reply]
           description: >
             status para os pedidos, requirement para alterações aos requisitos, risk para as
-            milestones em risco e stale para os pedidos parados
+            milestones em risco, stale para os pedidos parados, mention para menções em
+            comentários e reply para respostas aos comentários do utilizador
         reason:
           type: string
           enum: [author, vote]
@@ -2799,11 +3114,12 @@ components:
             Para o autor, o detalhe do pedido (/me/requests/{id}); para quem votou,
             os pedidos públicos do produto (/me/products/{productId}); nas alterações
             aos requisitos, o histórico da funcionalidade; no type risk, o roadmap do produto;
-            no type stale, o pedido na análise de pedidos (/p/{productId}/requests?pedido={id})
+            no type stale, o pedido na análise de pedidos (/p/{productId}/requests?pedido={id});
+            nas menções e nas respostas, a discussão da funcionalidade
           example: /me/requests/6
         productId:
           type: string
-          description: Nos types risk e stale
+          description: Nos types risk, stale, mention e reply
           example: '1'
         productName:
           type: string
@@ -2836,11 +3152,11 @@ components:
           example: 7
         featureId:
           type: string
-          description: Só no type requirement
+          description: Só nos types requirement, mention e reply
           example: '3'
         featureTitle:
           type: string
-          description: Só no type requirement
+          description: Só nos types requirement, mention e reply
           example: Exportação de relatórios para Excel
         version:
           type: integer
@@ -2850,6 +3166,14 @@ components:
           type: string
           description: Só no type requirement. O que mudou
           example: Alterou o benefício
+        authorName:
+          type: string
+          description: Só nos types mention e reply. Quem escreveu o comentário ou a resposta
+          example: Rui Matos
+        body:
+          type: string
+          description: Só nos types mention e reply. Texto do comentário ou da resposta
+          example: '@Inês o limite de linhas aplica-se por folha ou por ficheiro?'
 
     TeamInput:
       type: object
@@ -3093,6 +3417,11 @@ components:
           description: Mudanças de estado, da mais recente para a mais antiga
           items:
             $ref: '#/components/schemas/FeatureStatusChange'
+        teamLog:
+          type: array
+          description: Mudanças de equipa, da mais recente para a mais antiga
+          items:
+            $ref: '#/components/schemas/FeatureTeamChange'
         releaseName:
           type: string
           nullable: true
@@ -3112,6 +3441,40 @@ components:
           $ref: '#/components/schemas/FeatureStatus'
       example:
         status: in_review
+
+    ChangeFeatureTeamInput:
+      type: object
+      required: [teamId]
+      properties:
+        teamId:
+          type: integer
+          nullable: true
+          description: Equipa do produto; null tira a funcionalidade da equipa
+          example: 3
+        confirm:
+          type: boolean
+          description: true para atribuir mesmo que a equipa fique acima da capacidade
+          example: false
+
+    FeatureTeamChange:
+      type: object
+      properties:
+        fromTeam:
+          type: string
+          nullable: true
+          description: Equipa anterior, ou null se não tinha equipa
+          example: Core
+        toTeam:
+          type: string
+          nullable: true
+          description: Equipa nova, ou null se ficou sem equipa
+          example: Payments
+        changedAt:
+          type: string
+          format: date-time
+        changedBy:
+          type: string
+          example: Tiago Ferreira
 
     BacklogItem:
       type: object
@@ -4056,3 +4419,49 @@ components:
           example: 7
       example:
         dependsOnId: 7
+
+    CommentInput:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          maxLength: 2000
+          example: '@Inês o limite de linhas aplica-se por folha ou por ficheiro?'
+        parentId:
+          type: integer
+          nullable: true
+          description: Id do comentário a que se responde; sem ele, é um comentário novo
+          example: 4
+
+    Comment:
+      type: object
+      properties:
+        id:
+          type: string
+          example: '4'
+        body:
+          type: string
+          example: '@Inês o limite de linhas aplica-se por folha ou por ficheiro?'
+        authorId:
+          type: string
+          example: '2'
+        authorName:
+          type: string
+          example: Rui Matos
+        createdAt:
+          type: string
+          format: date-time
+        mine:
+          type: boolean
+          description: true se o comentário foi escrito pelo utilizador autenticado
+          example: false
+        isOfficial:
+          type: boolean
+          description: true se esta resposta é a decisão oficial da funcionalidade
+          example: false
+        replies:
+          type: array
+          description: Respostas ao comentário, da mais antiga para a mais recente (só nos comentários principais)
+          items:
+            $ref: '#/components/schemas/Comment'

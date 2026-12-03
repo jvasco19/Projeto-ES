@@ -12,7 +12,7 @@ import { Empty, PageLoader, StatusBadge } from '../../components/ui.jsx'
 import { useData } from '../../data/useData.js'
 import { useApi } from '../../data/useApi.js'
 import { api } from '../../lib/api.js'
-import { formatDate } from '../../lib/format.js'
+import { formatDate, formatDateTime } from '../../lib/format.js'
 import { notifyError, notifySuccess, useAction } from '../../lib/feedback.jsx'
 import { can, featureStatus } from '../../lib/labels.js'
 import { useProduct } from '../../lib/useProduct.js'
@@ -162,7 +162,7 @@ function Criteria({ items, editable, send }) {
   )
 }
 
-function StoryTab({ feature, storyData, editable, send }) {
+function StoryTab({ feature, storyData, decision, editable, send }) {
   const { request, story, criteria } = storyData
   const [mode, setMode] = useState(null) // 'edit' | 'manual'
 
@@ -214,6 +214,7 @@ function StoryTab({ feature, storyData, editable, send }) {
           </Text>
         </Card>
       )}
+      {story && decision && <OfficialDecision decision={decision} />}
       {story && <Criteria items={criteria} editable={editable} send={send} />}
     </Stack>
   )
@@ -413,26 +414,29 @@ function Dependencies({ productId, featureId, base, canEdit }) {
   )
 }
 
-const memberNames = ['rui', 'beatriz', 'tiago', 'daniel', 'leonor', 'inês', 'ines', 'miguel', 'joana']
-
-function checkMentions(text) {
-  const mentions = [...text.matchAll(/@([\p{L}]+)/gu)].map((m) => m[1])
-  return mentions.find((m) => !memberNames.includes(m.toLowerCase()))
+function initials(name = '') {
+  return name.split(' ').filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
 }
 
-function Composer({ placeholder, submitLabel, onSubmit, onCancel, compact }) {
+function Composer({ placeholder, submitLabel, published = 'Comentário publicado.', onSubmit, onCancel, compact }) {
   const [text, setText] = useState('')
   const [error, setError] = useState(null)
-  const [run, loading] = useAction()
+  const [loading, setLoading] = useState(false)
 
-  function submit() {
+  // a API valida o texto e as menções; se falhar, o erro aparece por baixo da caixa
+  async function submit() {
     if (!text.trim()) return setError('Escreve alguma coisa antes de enviar.')
-    const unknown = checkMentions(text)
-    if (unknown) return setError(`Não encontrámos "@${unknown}" na equipa. Corrige a menção; nenhuma notificação foi enviada.`)
-    run(text.includes('@') ? 'Comentário publicado. As pessoas mencionadas foram notificadas.' : 'Comentário publicado.', () => {
-      onSubmit(text)
+    setLoading(true)
+    try {
+      await onSubmit(text)
+      notifySuccess(text.includes('@') ? `${published} As pessoas mencionadas foram notificadas.` : published)
       setText('')
-    })
+    } catch (e) {
+      if (e.field === 'body') setError(e.message)
+      else notifyError(e.message, 'Comentário não publicado')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -447,72 +451,105 @@ function Composer({ placeholder, submitLabel, onSubmit, onCancel, compact }) {
   )
 }
 
-function Discussion({ feature, canDecide }) {
-  const [comments, setComments] = useState(feature.comments)
-  const [decision, setDecision] = useState(feature.officialDecision)
+// resposta fixada pelo Product Manager, em destaque para toda a equipa
+function OfficialDecision({ decision, onUnpin }) {
+  return (
+    <Paper p="md" withBorder style={{ borderColor: 'var(--mantine-color-teal-5)', background: 'var(--mantine-color-teal-light)' }}>
+      <Group justify="space-between" mb={4}>
+        <Group gap="xs">
+          <Icon name="push_pin" size={18} filled style={{ color: 'var(--mantine-color-teal-7)' }} />
+          <Text size="sm" fw={600}>Decisão oficial</Text>
+        </Group>
+        {onUnpin && (
+          <Button variant="subtle" color="gray" size="compact-xs" onClick={onUnpin}>Desafixar</Button>
+        )}
+      </Group>
+      <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{decision.body}</Text>
+      <Text size="xs" c="dimmed" mt={6}>{decision.authorName} · {formatDateTime(decision.createdAt)}</Text>
+    </Paper>
+  )
+}
+
+function Discussion({ comments, hasStory, decision, canDecide, send }) {
   const [replyTo, setReplyTo] = useState(null)
 
-  function addComment(text) {
-    setComments([...comments, { id: `k${Date.now()}`, author: 'Inês Carvalho', initials: 'IC', date: 'agora', text, replies: [], mine: true }])
+  async function remove(id) {
+    try {
+      await send('DELETE', `/${id}`)
+      notifySuccess('Comentário apagado.')
+    } catch (e) {
+      notifyError(e.message, 'Comentário não apagado')
+    }
   }
 
-  function addReply(commentId, text) {
-    setComments(comments.map((c) => (c.id === commentId
-      ? { ...c, replies: [...c.replies, { id: `r${Date.now()}`, author: 'Inês Carvalho', initials: 'IC', date: 'agora', text }] }
-      : c)))
+  async function pin(id) {
+    try {
+      await send('PUT', `/${id}/official`)
+      notifySuccess('Resposta fixada como decisão oficial. Toda a equipa a vê na User Story.')
+    } catch (e) {
+      notifyError(e.message, 'Resposta não fixada')
+    }
+  }
+
+  async function unpin() {
+    try {
+      await send('DELETE', `/${decision.id}/official`)
+      notifySuccess('Decisão oficial removida.')
+    } catch (e) {
+      notifyError(e.message, 'Decisão não removida')
+    }
+  }
+
+  async function reply(parentId, body) {
+    await send('POST', '', { body, parentId })
     setReplyTo(null)
   }
 
-  function remove(id) {
-    setComments(comments.filter((c) => c.id !== id))
-    notifySuccess('Comentário apagado.')
+  if (!hasStory) {
+    return (
+      <Card>
+        <Empty icon="forum" title="Ainda sem discussão" description="A discussão abre quando a User Story desta funcionalidade for criada." />
+      </Card>
+    )
   }
 
   return (
     <Stack gap="lg">
-      {decision && (
-        <Paper p="md" withBorder style={{ borderColor: 'var(--mantine-color-teal-5)', background: 'var(--mantine-color-teal-light)' }}>
-          <Group justify="space-between" mb={4}>
-            <Group gap="xs">
-              <Icon name="push_pin" size={18} filled style={{ color: 'var(--mantine-color-teal-7)' }} />
-              <Text size="sm" fw={600}>Decisão oficial</Text>
-            </Group>
-            {canDecide && (
-              <Button variant="subtle" color="gray" size="compact-xs" onClick={() => { setDecision(null); notifySuccess('Decisão oficial removida.') }}>Desafixar</Button>
-            )}
-          </Group>
-          <Text size="sm">{decision.text}</Text>
-          <Text size="xs" c="dimmed" mt={6}>{decision.author} · {decision.date}</Text>
-        </Paper>
-      )}
+      {decision && <OfficialDecision decision={decision} onUnpin={canDecide ? unpin : null} />}
       {comments.map((c) => (
         <Card key={c.id}>
           <Group gap="sm" align="flex-start" wrap="nowrap">
-            <Avatar size={32} radius="xl" color="stream">{c.initials}</Avatar>
+            <Avatar size={32} radius="xl" color="stream">{initials(c.authorName)}</Avatar>
             <div style={{ flex: 1, minWidth: 0 }}>
               <Group justify="space-between" wrap="nowrap">
-                <Group gap="xs"><Text size="sm" fw={600}>{c.author}</Text><Text size="xs" c="dimmed">{c.date}</Text></Group>
+                <Group gap="xs"><Text size="sm" fw={600}>{c.authorName}</Text><Text size="xs" c="dimmed">{formatDateTime(c.createdAt)}</Text></Group>
                 {c.mine && (
                   <ActionIcon variant="subtle" color="gray" size="sm" aria-label="Apagar comentário" onClick={() => remove(c.id)}>
                     <Icon name="delete" size={16} />
                   </ActionIcon>
                 )}
               </Group>
-              <Text size="sm" mt={2}>{c.text}</Text>
+              <Text size="sm" mt={2} style={{ whiteSpace: 'pre-wrap' }}>{c.body}</Text>
               <Stack gap="sm" mt="sm" pl="md" style={{ borderLeft: '2px solid var(--ws-border)' }}>
                 {c.replies.map((r) => (
                   <Group key={r.id} gap="sm" align="flex-start" wrap="nowrap">
-                    <Avatar size={26} radius="xl" color="teal">{r.initials}</Avatar>
-                    <div style={{ flex: 1 }}>
-                      <Group gap="xs">
-                        <Text size="sm" fw={600}>{r.author}</Text>
-                        <Text size="xs" c="dimmed">{r.date}</Text>
-                        {decision?.text === r.text && <Badge size="xs" color="teal">Decisão oficial</Badge>}
+                    <Avatar size={26} radius="xl" color="teal">{initials(r.authorName)}</Avatar>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <Group justify="space-between" wrap="nowrap">
+                        <Group gap="xs">
+                          <Text size="sm" fw={600}>{r.authorName}</Text>
+                          <Text size="xs" c="dimmed">{formatDateTime(r.createdAt)}</Text>
+                          {r.isOfficial && <Badge size="xs" color="teal">Decisão oficial</Badge>}
+                        </Group>
+                        {r.mine && (
+                          <ActionIcon variant="subtle" color="gray" size="sm" aria-label="Apagar resposta" onClick={() => remove(r.id)}>
+                            <Icon name="delete" size={16} />
+                          </ActionIcon>
+                        )}
                       </Group>
-                      <Text size="sm">{r.text}</Text>
-                      {canDecide && r.author === 'Inês Carvalho' && decision?.text !== r.text && (
-                        <Button variant="subtle" size="compact-xs" mt={4} leftSection={<Icon name="push_pin" size={14} />}
-                          onClick={() => { setDecision({ author: r.author, date: r.date, text: r.text }); notifySuccess('Resposta fixada como decisão oficial. Toda a equipa a vê na User Story.') }}>
+                      <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{r.body}</Text>
+                      {canDecide && r.mine && !r.isOfficial && (
+                        <Button variant="subtle" size="compact-xs" mt={4} leftSection={<Icon name="push_pin" size={14} />} onClick={() => pin(r.id)}>
                           Fixar como decisão oficial
                         </Button>
                       )}
@@ -520,7 +557,8 @@ function Discussion({ feature, canDecide }) {
                   </Group>
                 ))}
                 {replyTo === c.id ? (
-                  <Composer compact placeholder="Escreve a resposta" submitLabel="Responder" onSubmit={(t) => addReply(c.id, t)} onCancel={() => setReplyTo(null)} />
+                  <Composer compact placeholder="Escreve a resposta" submitLabel="Responder" published="Resposta publicada."
+                    onSubmit={(body) => reply(c.id, body)} onCancel={() => setReplyTo(null)} />
                 ) : (
                   <Button variant="subtle" size="compact-sm" w="fit-content" leftSection={<Icon name="reply" size={16} />} onClick={() => setReplyTo(c.id)}>
                     Responder
@@ -533,7 +571,8 @@ function Discussion({ feature, canDecide }) {
       ))}
       <Card>
         <Text fw={600} size="sm" mb="xs">Nova dúvida ou comentário</Text>
-        <Composer placeholder="Escreve @ e o nome para mencionar alguém (ex.: @Rui)" submitLabel="Comentar" onSubmit={addComment} />
+        <Composer placeholder="Escreve @ e o nome para mencionar alguém (ex.: @Rui)" submitLabel="Comentar"
+          onSubmit={(body) => send('POST', '', { body })} />
       </Card>
     </Stack>
   )
@@ -571,6 +610,17 @@ function History({ feature, productId, featureId }) {
           ))}
           {feature.statusLog.length === 0 && <Text size="sm" c="dimmed">Ainda sem mudanças de estado.</Text>}
         </Timeline>
+      </Card>
+      <Card>
+        <Text fw={600} mb="md">Mudanças de equipa</Text>
+        <Timeline active={0} bulletSize={22}>
+          {feature.teamLog.map((c) => (
+            <Timeline.Item key={c.changedAt} title={<Text size="sm" fw={500}>{c.fromTeam ?? 'Sem equipa'} → {c.toTeam ?? 'Sem equipa'}</Text>}>
+              <Text size="xs" c="dimmed">{c.changedBy} · {formatDateTime(c.changedAt)}</Text>
+            </Timeline.Item>
+          ))}
+        </Timeline>
+        {feature.teamLog.length === 0 && <Text size="sm" c="dimmed">Ainda sem mudanças de equipa.</Text>}
       </Card>
     </SimpleGrid>
   )
@@ -626,13 +676,18 @@ export default function FeatureDetail() {
   const storyPath = `/products/${productId}/features/${featureId}/story`
   const storyApi = useApi(storyPath)
   const [storyUpdated, setStoryUpdated] = useState(null)
+  const commentsPath = `/products/${productId}/features/${featureId}/comments`
+  const commentsApi = useApi(commentsPath)
+  const [commentsUpdated, setCommentsUpdated] = useState(null)
+  const teamsApi = useApi(`/products/${productId}/teams`)
+  const [teamsUpdated, setTeamsUpdated] = useState(null)
   const [updated, setUpdated] = useState(null)
   const [changing, setChanging] = useState(false)
   const [overrides, setOverrides] = useState({})
   const [archiveOpened, archiveModal] = useDisclosure(false)
   const [runArchive, archiving] = useAction()
 
-  if (loading || featureApi.loading || storyApi.loading) return <PageLoader rows={2} />
+  if (loading || featureApi.loading || storyApi.loading || commentsApi.loading) return <PageLoader rows={2} />
 
   if (featureApi.error) {
     return (
@@ -652,6 +707,7 @@ export default function FeatureDetail() {
     description: f.description ?? 'Sem descrição.',
     storyPoints: f.storyPoints,
     team: f.teamName,
+    teamId: f.teamId,
     assignee: f.assigneeId,
     assigneeName: f.assigneeName,
     release: f.releaseName,
@@ -662,6 +718,7 @@ export default function FeatureDetail() {
     allowedStatuses: f.allowedStatuses,
     canChangeStatus: f.canChangeStatus,
     statusLog: f.statusLog,
+    teamLog: f.teamLog,
   }
 
   const storyData = storyUpdated ?? storyApi.data ?? { request: null, story: null, criteria: [] }
@@ -676,12 +733,24 @@ export default function FeatureDetail() {
     submittedAt: formatDate(origin.createdAt),
   }
   const hasStory = Boolean(storyData.story)
+  const comments = commentsUpdated ?? commentsApi.data ?? []
+  const decision = comments.flatMap((c) => c.replies).find((r) => r.isOfficial) ?? null
   const nextStatus = f.nextStatus
   const canEdit = can(role, 'editFeature')
 
 
   async function sendStory(method, suffix, body) {
     setStoryUpdated(await api(`${storyPath}${suffix}`, { method, body }))
+  }
+
+  async function sendComment(method, suffix, body) {
+    setCommentsUpdated(await api(`${commentsPath}${suffix}`, { method, body }))
+  }
+
+  // a carga das equipas muda com a atribuição, por isso a lista é lida outra vez
+  async function changeTeam(teamId, confirm) {
+    setUpdated(await api(`/products/${productId}/features/${featureId}/team`, { method: 'PATCH', body: { teamId, confirm } }))
+    setTeamsUpdated(await api(`/products/${productId}/teams`))
   }
 
   async function changeStatus(status) {
@@ -743,13 +812,13 @@ export default function FeatureDetail() {
               </Tabs.Tab>
               <Tabs.Tab value="deps" leftSection={<Icon name="hub" size={18} />}>Dependências</Tabs.Tab>
               <Tabs.Tab value="talk" leftSection={<Icon name="forum" size={18} />}
-                rightSection={<Badge size="xs" variant="light" circle>{feature.comments.length}</Badge>}>Discussão</Tabs.Tab>
+                rightSection={<Badge size="xs" variant="light" circle>{comments.length}</Badge>}>Discussão</Tabs.Tab>
               <Tabs.Tab value="history" leftSection={<Icon name="history" size={18} />}>Histórico</Tabs.Tab>
             </Tabs.List>
             <Tabs.Panel value="trace"><Traceability feature={feature} hasStory={hasStory} /></Tabs.Panel>
-            <Tabs.Panel value="story"><StoryTab feature={feature} storyData={storyData} editable={can(role, 'story')} send={sendStory} /></Tabs.Panel>
+            <Tabs.Panel value="story"><StoryTab feature={feature} storyData={storyData} decision={decision} editable={can(role, 'story')} send={sendStory} /></Tabs.Panel>
             <Tabs.Panel value="deps"><Dependencies productId={productId} featureId={featureId} base={base} canEdit={can(role, 'dependencies')} /></Tabs.Panel>
-            <Tabs.Panel value="talk"><Discussion feature={feature} canDecide={can(role, 'decision')} /></Tabs.Panel>
+            <Tabs.Panel value="talk"><Discussion comments={comments} hasStory={hasStory} decision={decision} canDecide={can(role, 'decision')} send={sendComment} /></Tabs.Panel>
             <Tabs.Panel value="history"><History feature={feature} productId={productId} featureId={featureId} /></Tabs.Panel>
           </Tabs>
         </Grid.Col>
@@ -759,7 +828,8 @@ export default function FeatureDetail() {
               <Text fw={600}>Propriedades</Text>
               <StatusBadge status={feature.status} kind="feature" size="sm" />
             </Group>
-            <FeatureProperties feature={feature} role={role} base={base} onChange={(changes) => setOverrides({ ...overrides, ...changes })} onStatusChange={changeStatus} />
+            <FeatureProperties feature={feature} role={role} base={base} teams={teamsUpdated ?? teamsApi.data}
+              onChange={(changes) => setOverrides({ ...overrides, ...changes })} onStatusChange={changeStatus} onTeamChange={changeTeam} />
           </Card>
         </Grid.Col>
       </Grid>

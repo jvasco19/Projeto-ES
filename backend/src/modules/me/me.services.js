@@ -9,6 +9,8 @@ import {
     findRequirementChangesForUser,
     findManagedProducts,
     findStaleRequestsForUser,
+    findMentionsForUser,
+    findRepliesForUser,
 } from './me.repository.js';
 
 const NORMAL_PATH = ['submitted', 'in_review', 'approved', 'planned', 'delivered'];
@@ -63,6 +65,8 @@ function buildTimeline(currentStatus, changes) {
 export async function listMyNotifications(userID) {
     const rows = await findNotificationsForUser(userID);
     const changes = await findRequirementChangesForUser(userID);
+    const mentions = await findMentionsForUser(userID);
+    const replies = await findRepliesForUser(userID);
 
     const statusNotifications = rows.map((row) => ({
         id: row.id,
@@ -102,8 +106,38 @@ export async function listMyNotifications(userID) {
         link: `/p/${row.productId}/requests?pedido=${row.id}`,
     }));
 
-    return [...riskNotifications, ...staleNotifications, ...statusNotifications, ...requirementNotifications]
-        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    const mentionNotifications = mentions.map((row) => ({
+        id: `mention-${row.id}`,
+        type: 'mention',
+        productId: row.productId,
+        featureId: row.featureId,
+        featureTitle: row.featureTitle,
+        authorName: row.authorName,
+        body: row.body,
+        createdAt: row.createdAt,
+        link: `/p/${row.productId}/features/${row.featureId}?tab=talk`,
+    }));
+
+    const replyNotifications = replies.map((row) => ({
+        id: `reply-${row.id}`,
+        type: 'reply',
+        productId: row.productId,
+        featureId: row.featureId,
+        featureTitle: row.featureTitle,
+        authorName: row.authorName,
+        body: row.body,
+        createdAt: row.createdAt,
+        link: `/p/${row.productId}/features/${row.featureId}?tab=talk`,
+    }));
+
+    return [
+        ...riskNotifications,
+        ...staleNotifications,
+        ...statusNotifications,
+        ...requirementNotifications,
+        ...mentionNotifications,
+        ...replyNotifications,
+    ].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 }
 
 async function listRiskAlerts(userID) {
