@@ -611,6 +611,17 @@ function History({ feature, productId, featureId }) {
           {feature.statusLog.length === 0 && <Text size="sm" c="dimmed">Ainda sem mudanças de estado.</Text>}
         </Timeline>
       </Card>
+      <Card>
+        <Text fw={600} mb="md">Mudanças de equipa</Text>
+        <Timeline active={0} bulletSize={22}>
+          {feature.teamLog.map((c) => (
+            <Timeline.Item key={c.changedAt} title={<Text size="sm" fw={500}>{c.fromTeam ?? 'Sem equipa'} → {c.toTeam ?? 'Sem equipa'}</Text>}>
+              <Text size="xs" c="dimmed">{c.changedBy} · {formatDateTime(c.changedAt)}</Text>
+            </Timeline.Item>
+          ))}
+        </Timeline>
+        {feature.teamLog.length === 0 && <Text size="sm" c="dimmed">Ainda sem mudanças de equipa.</Text>}
+      </Card>
     </SimpleGrid>
   )
 }
@@ -668,6 +679,8 @@ export default function FeatureDetail() {
   const commentsPath = `/products/${productId}/features/${featureId}/comments`
   const commentsApi = useApi(commentsPath)
   const [commentsUpdated, setCommentsUpdated] = useState(null)
+  const teamsApi = useApi(`/products/${productId}/teams`)
+  const [teamsUpdated, setTeamsUpdated] = useState(null)
   const [updated, setUpdated] = useState(null)
   const [changing, setChanging] = useState(false)
   const [overrides, setOverrides] = useState({})
@@ -694,6 +707,7 @@ export default function FeatureDetail() {
     description: f.description ?? 'Sem descrição.',
     storyPoints: f.storyPoints,
     team: f.teamName,
+    teamId: f.teamId,
     assignee: f.assigneeId,
     assigneeName: f.assigneeName,
     release: f.releaseName,
@@ -704,6 +718,7 @@ export default function FeatureDetail() {
     allowedStatuses: f.allowedStatuses,
     canChangeStatus: f.canChangeStatus,
     statusLog: f.statusLog,
+    teamLog: f.teamLog,
   }
 
   const storyData = storyUpdated ?? storyApi.data ?? { request: null, story: null, criteria: [] }
@@ -730,6 +745,12 @@ export default function FeatureDetail() {
 
   async function sendComment(method, suffix, body) {
     setCommentsUpdated(await api(`${commentsPath}${suffix}`, { method, body }))
+  }
+
+  // a carga das equipas muda com a atribuição, por isso a lista é lida outra vez
+  async function changeTeam(teamId, confirm) {
+    setUpdated(await api(`/products/${productId}/features/${featureId}/team`, { method: 'PATCH', body: { teamId, confirm } }))
+    setTeamsUpdated(await api(`/products/${productId}/teams`))
   }
 
   async function changeStatus(status) {
@@ -807,7 +828,8 @@ export default function FeatureDetail() {
               <Text fw={600}>Propriedades</Text>
               <StatusBadge status={feature.status} kind="feature" size="sm" />
             </Group>
-            <FeatureProperties feature={feature} role={role} base={base} onChange={(changes) => setOverrides({ ...overrides, ...changes })} onStatusChange={changeStatus} />
+            <FeatureProperties feature={feature} role={role} base={base} teams={teamsUpdated ?? teamsApi.data}
+              onChange={(changes) => setOverrides({ ...overrides, ...changes })} onStatusChange={changeStatus} onTeamChange={changeTeam} />
           </Card>
         </Grid.Col>
       </Grid>

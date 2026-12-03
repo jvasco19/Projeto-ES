@@ -931,6 +931,63 @@ paths:
                 error: O estado foi alterado por outra pessoa. Atualiza a página.
                 field: null
 
+  /products/{productId}/features/{featureId}/team:
+    patch:
+      tags: [Funcionalidades]
+      summary: Atribui a funcionalidade a uma equipa
+      description: >
+        Só para o Project Manager. Se a equipa já estiver no limite da capacidade, ou se
+        passar a capacidade com os story points da funcionalidade, só atribui com confirm
+        a true. A equipa anterior é substituída, o responsável sai (era da equipa anterior)
+        e a mudança fica registada no histórico. Devolve a funcionalidade atualizada.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/FeatureId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeFeatureTeamInput'
+      responses:
+        '200':
+          description: Equipa atribuída
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeatureDetail'
+        '400':
+          description: Id inválido, equipa de outro produto ou a mesma equipa que já tem
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: A funcionalidade já está atribuída à equipa Growth
+                field: teamId
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O utilizador não é Project Manager deste produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Nao tens permissao para esta acao
+                field: null
+        '404':
+          $ref: '#/components/responses/FeatureNotFound'
+        '409':
+          description: A equipa fica acima da capacidade e não foi enviada confirmação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: 'A equipa Core fica sobrecarregada: passa a ter 42 de 40 pontos. Confirma para atribuir mesmo assim.'
+                field: confirm
+
   /products/{productId}/backlog:
     get:
       tags: [Funcionalidades]
@@ -3316,6 +3373,11 @@ components:
           description: Mudanças de estado, da mais recente para a mais antiga
           items:
             $ref: '#/components/schemas/FeatureStatusChange'
+        teamLog:
+          type: array
+          description: Mudanças de equipa, da mais recente para a mais antiga
+          items:
+            $ref: '#/components/schemas/FeatureTeamChange'
         releaseName:
           type: string
           nullable: true
@@ -3335,6 +3397,40 @@ components:
           $ref: '#/components/schemas/FeatureStatus'
       example:
         status: in_review
+
+    ChangeFeatureTeamInput:
+      type: object
+      required: [teamId]
+      properties:
+        teamId:
+          type: integer
+          nullable: true
+          description: Equipa do produto; null tira a funcionalidade da equipa
+          example: 3
+        confirm:
+          type: boolean
+          description: true para atribuir mesmo que a equipa fique acima da capacidade
+          example: false
+
+    FeatureTeamChange:
+      type: object
+      properties:
+        fromTeam:
+          type: string
+          nullable: true
+          description: Equipa anterior, ou null se não tinha equipa
+          example: Core
+        toTeam:
+          type: string
+          nullable: true
+          description: Equipa nova, ou null se ficou sem equipa
+          example: Payments
+        changedAt:
+          type: string
+          format: date-time
+        changedBy:
+          type: string
+          example: Tiago Ferreira
 
     BacklogItem:
       type: object

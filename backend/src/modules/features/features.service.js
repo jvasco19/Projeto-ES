@@ -55,6 +55,7 @@ export async function detail(productId, userId, role, rawFeatureId) {
     const feature = await findFeatureOr404(productId, rawFeatureId);
     const myTeamId = await repo.findUserTeamId(productId, userId);
     const statusLog = await repo.findStatusLog(feature.id);
+    const teamLog = await repo.findTeamLog(feature.id);
     return {
         id: feature.id,
         title: feature.title,
@@ -71,6 +72,7 @@ export async function detail(productId, userId, role, rawFeatureId) {
         allowedStatuses: allowedStatuses(feature.status),
         canChangeStatus: canChange(role, myTeamId, feature),
         statusLog,
+        teamLog,
     };
 }
 
@@ -94,6 +96,39 @@ export async function changeStatus(productId, userId, role, rawFeatureId, data =
     if (!changed) {
         throw new HttpError(409, 'O estado foi alterado por outra pessoa. Atualiza a página.');
     }
+    return detail(productId, userId, role, feature.id);
+}
+
+// o Project Manager atribui a funcionalidade a uma equipa (teamId null tira-a da equipa)
+export async function changeTeam(productId, userId, role, rawFeatureId, data = {}) {
+    const feature = await findFeatureOr404(productId, rawFeatureId);
+
+    let team = null;
+    if (data.teamId !== null) {
+        const teamId = parseId(data.teamId, 'teamId');
+        team = await repo.findTeamWithLoad(productId, teamId);
+        if (!team) throw new HttpError(400, 'Escolhe uma equipa deste produto', 'teamId');
+    }
+
+    if (Number(team?.id ?? 0) === Number(feature.teamId ?? 0)) {
+        const message = team ? `A funcionalidade já está atribuída à equipa ${team.name}` : 'A funcionalidade já está sem equipa';
+        throw new HttpError(400, message, 'teamId');
+    }
+
+    // se a equipa já estiver no limite ou passar a capacidade, só atribui com confirmação
+    if (team) {
+        const points = feature.status === 'done' ? 0 : (feature.storyPoints ?? 0);
+        const newLoad = team.load + points;
+        if ((team.load >= team.capacity || newLoad > team.capacity) && data.confirm !== true) {
+            throw new HttpError(
+                409,
+                `A equipa ${team.name} fica sobrecarregada: passa a ter ${newLoad} de ${team.capacity} pontos. Confirma para atribuir mesmo assim.`,
+                'confirm'
+            );
+        }
+    }
+
+    await repo.changeTeam(feature.id, team, feature.teamName, userId);
     return detail(productId, userId, role, feature.id);
 }
 
