@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { as, dayFromToday, login, users } from './helpers.js';
 
 describe('Alertas de risco e de pedidos parados', () => {
-    let projectManager, productManager, developer, customer, lumenProductManager;
+    let projectManager, productManager, developer, customer, lumenProductManager, orbitProjectManager;
     const milestone = (list, name) => list.find((m) => m.name === name);
     const alerts = async (token, type) => (await as(token).get('/api/me/notifications')).body.filter((n) => n.type === type);
 
@@ -12,6 +12,7 @@ describe('Alertas de risco e de pedidos parados', () => {
         developer = await login(users.developer);
         customer = await login(users.customer);
         lumenProductManager = await login('joana.pires@exemplo.pt');
+        orbitProjectManager = await login(users.otherTeamDeveloper);
     });
 
     describe('Risco das milestones', () => {
@@ -72,6 +73,17 @@ describe('Alertas de risco e de pedidos parados', () => {
             expect(created.status).toBe(201);
             const stale = await alerts(projectManager, 'stale');
             expect(stale.map((a) => a.requestTitle)).not.toContain('Pedido sem alerta');
+        });
+
+        it('não recebe alertas quando está tudo dentro do esperado', async () => {
+            const created = await as(orbitProjectManager).post('/api/products/3/milestones')
+                .send({ name: 'Lançamento na App Store', dueDate: dayFromToday(90) });
+            expect(created.status).toBe(201);
+            const res = await as(orbitProjectManager).get('/api/products/3/milestones');
+            expect(milestone(res.body, 'Lançamento na App Store').atRisk).toBe(false);
+
+            expect(await alerts(orbitProjectManager, 'risk')).toEqual([]);
+            expect(await alerts(orbitProjectManager, 'stale')).toEqual([]);
         });
 
         it('só o Project Manager do produto recebe estes alertas', async () => {
