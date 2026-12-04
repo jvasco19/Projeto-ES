@@ -17,6 +17,7 @@ import Backlog from './pages/product/Backlog.jsx'
 import FeatureDetail from './pages/product/FeatureDetail.jsx'
 import Overview from './pages/product/Overview.jsx'
 import Roadmap from './pages/product/Roadmap.jsx'
+import Metrics from './pages/product/Metrics.jsx'
 
 export default function App() {
   return (
@@ -44,6 +45,7 @@ export default function App() {
         <Route path="/p/:productId/backlog" element={<Backlog />} />
         <Route path="/p/:productId/sprints" element={<Sprints />} />
         <Route path="/p/:productId/roadmap" element={<Roadmap />} />
+        <Route path="/p/:productId/metrics" element={<Metrics />} />
         <Route path="/p/:productId/features/:featureId" element={<FeatureDetail />} />
 
         {/* Paginas ainda por integrar: mostram o aviso dentro da aplicacao */}
