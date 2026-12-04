@@ -1,33 +1,35 @@
 import { Link } from 'react-router-dom'
-import { Anchor, Card, SimpleGrid, Table, Text } from '@mantine/core'
-import { Empty, PageHeader, PageLoader, StatCard, StatusBadge } from '../../components/ui.jsx'
+import { Anchor, Card, SimpleGrid, Skeleton, Table, Text } from '@mantine/core'
+import { Empty, PageHeader, StatCard, StatusBadge } from '../../components/ui.jsx'
 import { useApi } from '../../data/useApi.js'
 import { formatDate } from '../../lib/format.js'
 import { useProduct } from '../../lib/useProduct.js'
+import RequestMetrics from './RequestMetrics.jsx'
 
 const days = (value) => (value === 1 ? '1 dia' : `${value} dias`)
 
 export default function Metrics() {
+  const { productId, role } = useProduct()
+
+  return (
+    <>
+      <PageHeader title="Métricas" description="Como chegam os pedidos, quanto tempo o cliente espera pela entrega e quanto desse tempo é gasto no desenvolvimento." />
+      {role === 'product_manager' && <RequestMetrics productId={productId} />}
+      <DeliveryTimes />
+    </>
+  )
+}
+
+function DeliveryTimes() {
   const { base, productId } = useProduct()
   const { data, loading, error } = useApi(`/products/${productId}/metrics`)
 
-  if (loading) return <PageLoader rows={2} />
-  const header = <PageHeader title="Métricas" description="Quanto tempo o cliente espera pela entrega e quanto desse tempo é gasto no desenvolvimento." />
+  if (loading) return <Skeleton h={240} />
   if (error) {
-    return (
-      <>
-        {header}
-        <Card><Empty icon="error" title="Não foi possível carregar as métricas" description={error.message} /></Card>
-      </>
-    )
+    return <Card><Empty icon="error" title="Não foi possível carregar as métricas" description={error.message} /></Card>
   }
   if (data.features.length === 0) {
-    return (
-      <>
-        {header}
-        <Card><Empty icon="monitoring" title="Ainda não existem dados para apresentar" description="Os tempos aparecem quando houver pedidos planeados ou funcionalidades em desenvolvimento." /></Card>
-      </>
-    )
+    return <Card><Empty icon="monitoring" title="Ainda não existem dados para apresentar" description="Os tempos aparecem quando houver pedidos planeados ou funcionalidades em desenvolvimento." /></Card>
   }
 
   // os maiores cycle times primeiro, para se ver onde a equipa teve mais dificuldade
@@ -36,7 +38,6 @@ export default function Metrics() {
 
   return (
     <>
-      {header}
       <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="lg" mb="lg">
         <StatCard label="Lead time médio" value={average(data.avgLeadDays)} hint="Do pedido do cliente à entrega" icon="hourglass_bottom" />
         <StatCard label="Cycle time médio" value={average(data.avgCycleDays)} hint="Do início do desenvolvimento à entrega" icon="cycle" />
