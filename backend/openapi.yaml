@@ -2419,6 +2419,33 @@ paths:
         '404':
           $ref: '#/components/responses/ProductNotFound'
 
+  /products/{productId}/metrics/requests:
+    get:
+      tags: [Progresso]
+      summary: Métricas dos pedidos do produto
+      description: >
+        Só para o Product Manager. Quantos pedidos chegaram e de onde vêm (pedidos dos clientes e
+        funcionalidades criadas diretamente pela equipa, sem pedido), os recebidos, aprovados e
+        rejeitados em cada um dos últimos 6 meses (as decisões contam no mês em que foram tomadas),
+        o tempo médio de resposta, em dias, da submissão até à primeira aprovação ou rejeição, e a
+        percentagem de pedidos que chegaram a software entregue (pedido entregue ou com a
+        funcionalidade concluída). Os totais contam todos os pedidos do produto.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      responses:
+        '200':
+          description: Métricas dos pedidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestMetrics'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotProductManager'
+        '404':
+          $ref: '#/components/responses/ProductNotFound'
+
   /products/{productId}/roadmap:
     get:
       tags: [Releases]
@@ -4223,6 +4250,55 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FeatureTimes'
+
+    RequestMonth:
+      type: object
+      properties:
+        month:
+          type: string
+          example: '2026-10'
+        received:
+          type: integer
+          example: 5
+        approved:
+          type: integer
+          example: 3
+        rejected:
+          type: integer
+          example: 1
+
+    RequestMetrics:
+      type: object
+      properties:
+        received:
+          type: integer
+          example: 9
+        origin:
+          type: object
+          properties:
+            customers:
+              type: integer
+              example: 9
+            team:
+              type: integer
+              example: 9
+        months:
+          type: array
+          items:
+            $ref: '#/components/schemas/RequestMonth'
+        avgResponseDays:
+          type: number
+          nullable: true
+          example: 10.8
+          description: null se ainda não há pedidos decididos
+        delivered:
+          type: integer
+          example: 2
+        deliveredPercentage:
+          type: integer
+          nullable: true
+          example: 22
+          description: null se ainda não há pedidos
 
     ReleaseStatus:
       type: string
