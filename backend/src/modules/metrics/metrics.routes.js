@@ -12,3 +12,9 @@ metricsRouter.get('/products/:productId/metrics',
     requireRole(...TEAM_ROLES),
     controller.metrics
 );
+
+metricsRouter.get('/products/:productId/metrics/requests',
+    requireAuth,
+    requireRole('product_manager'),
+    controller.requestMetrics
+);

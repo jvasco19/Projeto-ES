@@ -40,3 +40,30 @@ export async function metrics(productId) {
         features,
     };
 }
+
+// pedidos: quantos chegam e de onde, decisões por mês, tempo de resposta e taxa de entrega
+export async function requestMetrics(productId) {
+    const requests = await repo.findRequestFacts(productId);
+    const teamCreated = await repo.countTeamFeatures(productId);
+    const months = await repo.findLastMonths(6);
+
+    const decided = requests.filter((r) => r.decision !== null);
+    const delivered = requests.filter((r) => r.delivered).length;
+    const responseDays = decided.reduce((sum, r) => sum + (r.decidedAt - r.receivedAt) / DAY, 0);
+    const decidedIn = (month, decision) =>
+        decided.filter((r) => r.decisionMonth === month && r.decision === decision).length;
+
+    return {
+        received: requests.length,
+        origin: { customers: requests.length, team: teamCreated },
+        months: months.map((month) => ({
+            month,
+            received: requests.filter((r) => r.receivedMonth === month).length,
+            approved: decidedIn(month, 'approved'),
+            rejected: decidedIn(month, 'rejected'),
+        })),
+        avgResponseDays: decided.length ? Math.round(responseDays / decided.length * 10) / 10 : null,
+        delivered,
+        deliveredPercentage: requests.length ? Math.round(delivered / requests.length * 100) : null,
+    };
+}
