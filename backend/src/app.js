@@ -17,6 +17,7 @@ import { releasesRouter } from './modules/releases/releases.routes.js';
 import { dependenciesRouter } from './modules/dependencies/dependencies.routes.js';
 import { progressRouter } from './modules/progress/progress.routes.js';
 import { commentsRouter } from './modules/comments/comments.routes.js';
+import { metricsRouter } from './modules/metrics/metrics.routes.js';
 
 export const app = express();
 
@@ -48,6 +49,7 @@ app.use('/api', releasesRouter);
 app.use('/api', dependenciesRouter);
 app.use('/api', progressRouter);
 app.use('/api', commentsRouter);
+app.use('/api', metricsRouter);
 
 app.use((req, res) => {
   res.status(404).json({error: 'Rota não encontrada', field: null});
