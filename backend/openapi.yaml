@@ -2392,6 +2392,33 @@ paths:
         '404':
           $ref: '#/components/responses/ProductNotFound'
 
+  /products/{productId}/metrics:
+    get:
+      tags: [Progresso]
+      summary: Lead time e cycle time do produto
+      description: >
+        Quanto tempo o cliente espera e quanto tempo demora o desenvolvimento. O lead time vai da
+        submissão do pedido até à entrega (funcionalidade concluída). O cycle time vai da primeira
+        passagem a "Em curso" até à entrega; se a funcionalidade ainda não foi entregue, conta até hoje.
+        Os valores são em dias e ficam a null quando não podem ser calculados. As médias usam só as
+        funcionalidades entregues. Aparecem as funcionalidades que vieram de um pedido ou que já
+        entraram em desenvolvimento.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      responses:
+        '200':
+          description: Tempos por funcionalidade e médias do produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Metrics'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotTeamMember'
+        '404':
+          $ref: '#/components/responses/ProductNotFound'
+
   /products/{productId}/roadmap:
     get:
       tags: [Releases]
@@ -4145,6 +4172,57 @@ components:
             - $ref: '#/components/schemas/Burndown'
           nullable: true
           description: Burn-down do sprint iniciado mais recente, ou null se não há nenhum
+
+    FeatureTimes:
+      type: object
+      properties:
+        id:
+          type: string
+          example: '1'
+        title:
+          type: string
+          example: Pesquisa global
+        status:
+          $ref: '#/components/schemas/FeatureStatus'
+        requestedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Quando o cliente submeteu o pedido
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Primeira passagem a Em curso
+        deliveredAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Quando a funcionalidade foi concluída
+        leadDays:
+          type: integer
+          nullable: true
+          example: 50
+        cycleDays:
+          type: integer
+          nullable: true
+          example: 18
+
+    Metrics:
+      type: object
+      properties:
+        avgLeadDays:
+          type: integer
+          nullable: true
+          example: 50
+        avgCycleDays:
+          type: integer
+          nullable: true
+          example: 17
+        features:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeatureTimes'
 
     ReleaseStatus:
       type: string
