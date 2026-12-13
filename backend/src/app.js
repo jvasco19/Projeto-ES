@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { errorHandler } from './middleware/errorHandler.js';
 import { authRouter } from './modules/auth/auth.routes.js';
@@ -50,6 +53,17 @@ app.use('/api', dependenciesRouter);
 app.use('/api', progressRouter);
 app.use('/api', commentsRouter);
 app.use('/api', metricsRouter);
+
+// no deploy o backend também serve o frontend compilado assim fica tudo no mesmo endereço
+const frontendDist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../frontend/dist');
+if (fs.existsSync(frontendDist)) {
+  app.use(express.static(frontendDist));
+  // as páginas do React (como /p/1/backlog) recebem o index.html
+  app.get('/{*page}', (req, res, next) => {
+    if (req.path.startsWith('/api/')) return next();
+    res.sendFile(path.join(frontendDist, 'index.html'));
+  });
+}
 
 app.use((req, res) => {
   res.status(404).json({error: 'Rota não encontrada', field: null});
