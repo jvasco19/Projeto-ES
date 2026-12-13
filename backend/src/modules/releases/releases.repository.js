@@ -56,7 +56,7 @@ export async function findPlannedFeatures(productId) {
 export async function findCandidates(productId, releaseId) {
     const { rows } = await query(
         `${FEATURE_SELECT}
-          WHERE f.product_id = $1 AND f.release_id IS DISTINCT FROM $2
+          WHERE f.product_id = $1 AND f.release_id IS DISTINCT FROM $2 AND f.archived_at IS NULL
           ORDER BY f.backlog_position NULLS LAST, f.id`,
         [productId, releaseId]
     );
@@ -66,7 +66,7 @@ export async function findCandidates(productId, releaseId) {
 export async function findFeature(productId, featureId) {
     const { rows } = await query(
         `${FEATURE_SELECT}
-          WHERE f.product_id = $1 AND f.id = $2`,
+          WHERE f.product_id = $1 AND f.id = $2 AND f.archived_at IS NULL`,
         [productId, featureId]
     );
     return rows[0] ?? null;

@@ -7,7 +7,6 @@ import {
 import { useDisclosure, useMediaQuery } from '@mantine/hooks'
 import { Spotlight, spotlight } from '@mantine/spotlight'
 import '@mantine/spotlight/styles.css'
-// A barra lateral lê diretamente dos dados de teste para não piscar entre páginas.
 import { useApi } from '../data/useApi.js'
 import { api } from '../lib/api.js'
 import { getReadIds } from '../lib/readNotifications.js'
@@ -22,30 +21,19 @@ const productNav = [
   { to: '', label: 'Visão geral', icon: 'space_dashboard' },
   { to: '/requests', label: 'Pedidos', icon: 'inbox', needs: 'triage' },
   { to: '/backlog', label: 'Backlog', icon: 'format_list_numbered' },
-  { to: '/requirements', label: 'Requisitos', icon: 'description' },
   { to: '/sprints', label: 'Sprints', icon: 'view_kanban' },
   { to: '/roadmap', label: 'Roadmap', icon: 'timeline' },
   { to: '/metrics', label: 'Métricas', icon: 'monitoring' },
   { to: '/teams', label: 'Equipas', icon: 'groups' },
-  { to: '/settings', label: 'Definições', icon: 'settings' },
 ]
 
 // Opções do botão "Criar", de acordo com o papel no produto
 const createOptions = [
   { label: 'Funcionalidade', icon: 'add_task', to: '/backlog?criar=funcionalidade', needs: 'backlog' },
-  { label: 'Sprint', icon: 'view_kanban', to: '/sprints?criar=sprint', needs: 'sprints' },
-  { label: 'Release', icon: 'rocket_launch', to: '/roadmap?criar=release', needs: 'releases' },
   { label: 'Milestone', icon: 'flag', to: '/teams?criar=milestone', needs: 'milestones' },
   { label: 'Equipa', icon: 'group_add', to: '/teams?criar=equipa', needs: 'teams' },
   { label: 'Convite', icon: 'person_add', to: '/teams?criar=convite', needs: 'invite' },
 ]
-
-// Páginas que um produto novo ainda não tem
-const emptySections = {
-  requests: { icon: 'inbox', title: 'Ainda não há pedidos', text: 'Partilha o link do produto com os clientes para receberes os primeiros pedidos.', cta: 'Ver o link', to: '/settings' },
-  requirements: { icon: 'description', title: 'Ainda não há User Stories', text: 'As User Stories são criadas a partir das funcionalidades do backlog.' },
-  metrics: { icon: 'monitoring', title: 'Ainda não existem dados para apresentar', text: 'As métricas aparecem quando houver pedidos e sprints.', cta: 'Ver o roadmap', to: '/roadmap' },
-}
 
 function ContextAvatar({ name, color = 'stream', personal }) {
   return (
@@ -160,19 +148,68 @@ function CreateMenu({ product, base, customerProducts }) {
   )
 }
 
-// Pesquisa global (Ctrl+K): por agora só as páginas (funcionalidades, pedidos e releases ainda não vêm da API)
-function useSpotlightActions(product, navigate) {
+function useSearch(product) {
+  const key = product ? `p-${product.id}` : 'me'
+  const [results, setResults] = useState({ key: null, features: [], releases: [], requests: [] })
+
+  async function load() {
+    if (results.key === key) return
+    try {
+      if (product) {
+        const [features, releases, requests] = await Promise.all([
+          api(`/products/${product.id}/backlog`),
+          api(`/products/${product.id}/releases`),
+          can(product.role, 'triage') ? api(`/products/${product.id}/triage`) : [],
+        ])
+        setResults({ key, features, releases, requests })
+      } else {
+        setResults({ key, features: [], releases: [], requests: await api('/me/requests') })
+      }
+    } catch (e) {
+      notifyError(e.message, 'Pesquisa indisponível')
+    }
+  }
+
+  return [results.key === key ? results : { features: [], releases: [], requests: [] }, load]
+}
+
+function useSpotlightActions(product, results, navigate) {
   const base = product ? `/p/${product.id}` : ''
   const go = (to) => () => navigate(to)
+  const pages = (product ? productNav.filter((n) => !n.needs || can(product.role, n.needs)) : []).map((n) => ({
+    id: `page-${n.label}`, label: n.label, leftSection: <Icon name={n.icon} size={20} />, onClick: go(base + n.to),
+  }))
   return [
     {
       group: product ? `Páginas de ${product.name}` : 'Páginas',
-      actions: (product ? productNav.filter((n) => !n.needs || can(product.role, n.needs)) : []).map((n) => ({
-        id: `page-${n.label}`, label: n.label, leftSection: <Icon name={n.icon} size={20} />, onClick: go(base + n.to),
-      })).concat([
+      actions: pages.concat([
         { id: 'me', label: 'Os meus pedidos', leftSection: <Icon name="assignment" size={20} />, onClick: go('/me') },
-        { id: 'account', label: 'Conta e preferências', leftSection: <Icon name="manage_accounts" size={20} />, onClick: go('/account') },
+        { id: 'notifications', label: 'Notificações', leftSection: <Icon name="notifications" size={20} />, onClick: go('/notifications') },
       ]),
+    },
+    {
+      group: 'Funcionalidades',
+      actions: results.features.map((f) => ({
+        id: `f-${f.id}`, label: f.title, description: `F-${f.id} · ${product?.name}`,
+        leftSection: <Icon name="task_alt" size={20} />, onClick: go(`${base}/features/${f.id}`),
+      })),
+    },
+    {
+      group: 'Pedidos',
+      actions: results.requests.map((r) => (product ? {
+        id: `r-${r.id}`, label: r.title, description: `R-${r.id} · ${r.authorName}`,
+        leftSection: <Icon name="inbox" size={20} />, onClick: go(`${base}/requests?pedido=${r.id}&filtro=todos`),
+      } : {
+        id: `r-${r.id}`, label: r.title, description: `R-${r.id} · o meu pedido para ${r.productName}`,
+        leftSection: <Icon name="assignment" size={20} />, onClick: go(`/me/requests/${r.id}`),
+      })),
+    },
+    {
+      group: 'Releases',
+      actions: results.releases.map((r) => ({
+        id: `rel-${r.id}`, label: `Release ${r.name}`, description: r.objective ?? undefined,
+        leftSection: <Icon name="rocket_launch" size={20} />, onClick: go(`${base}/roadmap`),
+      })),
     },
   ]
 }
@@ -184,17 +221,11 @@ export function AppLayout() {
   const { setColorScheme } = useMantineColorScheme()
   const scheme = useComputedColorScheme('light')
   const isMobile = useMediaQuery('(max-width: 48em)')
-  // Produtos criados nesta sessão (ainda sem backend)
-  const [created, setCreated] = useState([])
-  // Nomes mudados nas definições, para a barra lateral não esperar por um novo login
-  const [edited, setEdited] = useState({})
-  // Utilizador e produtos reais, vindos da API
   const me = useApi('/auth/me')
   const myProducts = me.data?.products ?? []
   const customerProducts = myProducts.filter((p) => p.role === 'customer')
   const teamProducts = myProducts.filter((p) => p.role !== 'customer')
-  // Aceita a resposta como { ...utilizador, products } ou { user, products }
-  const user = me.data?.user ?? me.data ?? {}
+  const user = me.data?.user ?? {}
   const initials = (user.name ?? '').split(' ').filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
   // Notificacoes, o contador volta a ser calculado quando alguma é marcada como lida
   const notifications = useApi('/me/notifications')
@@ -206,9 +237,10 @@ export function AppLayout() {
   }, [])
 
   const match = matchPath('/p/:productId/*', location.pathname)
-  const allProducts = [...teamProducts, ...created].map((p) => ({ ...p, ...edited[p.id] }))
+  const allProducts = teamProducts
   const product = allProducts.find((p) => String(p.id) === match?.params.productId)
-  const spotlightActions = useSpotlightActions(product, navigate)
+  const [searchResults, loadSearch] = useSearch(product)
+  const spotlightActions = useSpotlightActions(product, searchResults, navigate)
 
   if (!isLoggedIn()) {
     return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />
@@ -217,21 +249,14 @@ export function AppLayout() {
   const readIds = getReadIds()
   const unread = (notifications.data ?? []).filter((n) => !readIds.has(String(n.id))).length
   const base = product ? `/p/${product.id}` : ''
-  const section = match?.params['*']?.split('/')[0] ?? ''
-  const emptySection = product?.isNew && emptySections[section]
 
   function isActive(path) {
     return path === base ? location.pathname === base : location.pathname.startsWith(path)
   }
 
-  function updateProduct(id, changes) {
-    setEdited({ ...edited, [id]: { ...edited[id], ...changes } })
-  }
-
-  // cria o produto na API, quem o cria fica como Product Manager e segue para as equipas
   async function createProduct(form) {
     const newProduct = await api('/products', { method: 'POST', body: form })
-    setCreated([...created, { ...newProduct, isNew: true }])
+    await me.reload()
     navigate(`/p/${newProduct.id}/teams`)
   }
 
@@ -265,7 +290,6 @@ export function AppLayout() {
                 label={item.label}
                 leftSection={<Icon name={item.icon} size={20} />}
                 active={isActive(base + item.to)}
-                rightSection={item.count && !product.isNew ? <Badge size="sm" variant="light" circle>{item.count}</Badge> : null}
                 style={{ borderRadius: 8 }}
               />
             ))
@@ -316,8 +340,6 @@ export function AppLayout() {
                 </UnstyledButton>
               </Menu.Target>
               <Menu.Dropdown>
-                <Menu.Item leftSection={<Icon name="manage_accounts" size={18} />} component={Link} to="/account">Conta e preferências</Menu.Item>
-                <Menu.Divider />
                 <Menu.Item color="red" leftSection={<Icon name="logout" size={18} />} onClick={() => { logout(); navigate('/') }}>
                   Terminar sessão
                 </Menu.Item>
@@ -344,15 +366,9 @@ export function AppLayout() {
                 <Button component={Link} to="/me" variant="light">Ir para a área pessoal</Button>
               </Empty>
             </Center>
-          ) : emptySection ? (
-            <Center mih={420}>
-              <Empty icon={emptySection.icon} title={emptySection.title} description={emptySection.text}>
-                {emptySection.to && <Button component={Link} to={base + emptySection.to} variant="light">{emptySection.cta}</Button>}
-              </Empty>
-            </Center>
           ) : (
             <ErrorBoundary key={location.pathname}>
-              <Outlet context={{ allProducts, updateProduct }} />
+              <Outlet context={{ allProducts, reloadProducts: me.reload }} />
             </ErrorBoundary>
           )}
         </div>
@@ -360,6 +376,7 @@ export function AppLayout() {
 
       <Spotlight
         actions={spotlightActions}
+        onSpotlightOpen={loadSearch}
         nothingFound="Nada encontrado"
         highlightQuery
         limit={12}

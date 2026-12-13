@@ -333,6 +333,122 @@ paths:
                 error: Pedido não encontrado
                 field: null
 
+  /requests/{requestId}:
+    parameters:
+      - name: requestId
+        in: path
+        required: true
+        schema:
+          type: integer
+        example: 8
+    patch:
+      tags: [Área do cliente]
+      summary: O autor edita o título e a descrição do pedido
+      description: >
+        Só o autor, e só enquanto o pedido está submitted. A versão nova fica guardada nas
+        versões do pedido.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRequestInput'
+      responses:
+        '200':
+          description: Pedido atualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    example: '8'
+                  title:
+                    type: string
+                  description:
+                    type: string
+                  status:
+                    $ref: '#/components/schemas/RequestStatus'
+        '400':
+          description: Id inválido, título ou descrição vazios
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Indica um título
+                field: title
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O pedido é de outro utilizador
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Este pedidio não pertence à tua conta
+                field: null
+        '404':
+          description: O pedido não existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Pedido não encontrado
+                field: null
+        '409':
+          description: A equipa já começou a analisar o pedido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: A equipa já começou a analisar este pedido, por isso já não o podes alterar
+                field: null
+    delete:
+      tags: [Área do cliente]
+      summary: O autor retira o pedido
+      description: >
+        Só o autor, e só enquanto o pedido está submitted. O pedido é apagado com os votos,
+        as versões e os anexos.
+      responses:
+        '204':
+          description: Pedido retirado
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O pedido é de outro utilizador
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Este pedidio não pertence à tua conta
+                field: null
+        '404':
+          description: O pedido não existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Pedido não encontrado
+                field: null
+        '409':
+          description: A equipa já começou a analisar o pedido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: A equipa já começou a analisar este pedido, por isso já não o podes alterar
+                field: null
+
   /me/requests:
     get:
       tags: [Área do cliente]
@@ -752,6 +868,59 @@ paths:
           $ref: '#/components/responses/NotTeamMember'
         '404':
           $ref: '#/components/responses/FeatureNotFound'
+    patch:
+      tags: [Funcionalidades]
+      summary: Muda o título e a descrição da funcionalidade
+      description: >
+        Só para o Product Manager. O título é obrigatório; uma descrição vazia fica a null.
+        Devolve a funcionalidade atualizada.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/FeatureId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateFeatureInput'
+      responses:
+        '200':
+          description: Funcionalidade atualizada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeatureDetail'
+        '400':
+          description: Id inválido ou título vazio
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Indica o título da funcionalidade
+                field: title
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O utilizador não tem o papel necessário neste produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Nao tens permissao para esta acao
+                field: null
+        '404':
+          $ref: '#/components/responses/FeatureNotFound'
+        '409':
+          description: A funcionalidade está arquivada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Esta funcionalidade está arquivada
+                field: null
 
   /products/{productId}/features/{featureId}/dependencies:
     get:
@@ -992,6 +1161,160 @@ paths:
               example:
                 error: 'A equipa Core fica sobrecarregada: passa a ter 42 de 40 pontos. Confirma para atribuir mesmo assim.'
                 field: confirm
+
+  /products/{productId}/features/{featureId}/archive:
+    post:
+      tags: [Funcionalidades]
+      summary: Arquiva a funcionalidade
+      description: >
+        Só para o Product Manager. A funcionalidade sai do backlog, do board, das listas de
+        candidatas e da carga da equipa. Se ainda não estiver concluída, sai também do sprint
+        e da release. O pedido de origem, a User Story, a discussão e o histórico mantêm-se,
+        e o detalhe continua acessível com archivedAt preenchido.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/FeatureId'
+      responses:
+        '204':
+          description: Funcionalidade arquivada
+        '400':
+          $ref: '#/components/responses/InvalidFeatureId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O utilizador não tem o papel necessário neste produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Nao tens permissao para esta acao
+                field: null
+        '404':
+          $ref: '#/components/responses/FeatureNotFound'
+        '409':
+          description: A funcionalidade já estava arquivada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Esta funcionalidade está arquivada
+                field: null
+
+  /products/{productId}/features/{featureId}/assignee:
+    patch:
+      tags: [Funcionalidades]
+      summary: Muda o responsável da funcionalidade
+      description: >
+        O Project Manager escolhe qualquer pessoa da equipa da funcionalidade, ou null para a
+        deixar sem responsável; a funcionalidade tem de ter equipa. Um developer só se pode
+        atribuir a si próprio, se for da equipa da funcionalidade e ela não tiver responsável,
+        e só pode tirar-se a si próprio. Devolve a funcionalidade atualizada.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/FeatureId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeFeatureAssigneeInput'
+      responses:
+        '200':
+          description: Responsável alterado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeatureDetail'
+        '400':
+          description: Id inválido, funcionalidade sem equipa, pessoa de outra equipa ou o mesmo responsável
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Escolhe uma pessoa da equipa Core
+                field: assigneeId
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: >
+            O utilizador não é Project Manager nem developer, ou é um developer a atribuir outra
+            pessoa, a tirar outro responsável ou de outra equipa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Só te podes atribuir a ti próprio
+                field: null
+        '404':
+          $ref: '#/components/responses/FeatureNotFound'
+        '409':
+          description: A funcionalidade está arquivada, já tem responsável ou o responsável mudou entretanto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: A funcionalidade já tem como responsável Rui Matos
+                field: assigneeId
+
+  /products/{productId}/features/{featureId}/estimate:
+    patch:
+      tags: [Funcionalidades]
+      summary: Estima a funcionalidade em story points
+      description: >
+        Para o Product Manager e os developers. Aceita valores da sequência de Fibonacci
+        (1, 2, 3, 5, 8, 13, 21, 34) ou null para tirar a estimativa. Devolve a funcionalidade atualizada.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/FeatureId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeFeatureEstimateInput'
+      responses:
+        '200':
+          description: Estimativa guardada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeatureDetail'
+        '400':
+          description: Id inválido ou valor fora da sequência
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: 'Os story points têm de ser um destes valores: 1, 2, 3, 5, 8, 13, 21, 34'
+                field: storyPoints
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O utilizador não tem o papel necessário neste produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Nao tens permissao para esta acao
+                field: null
+        '404':
+          $ref: '#/components/responses/FeatureNotFound'
+        '409':
+          description: A funcionalidade está arquivada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Esta funcionalidade está arquivada
+                field: null
 
   /products/{productId}/backlog:
     get:
@@ -2827,6 +3150,16 @@ components:
           example:
             error: A palavra-passe tem de ter pelo menos 8 caracteres
             field: password
+    InvalidLink:
+      description: Não há nenhum produto com este link
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Este link já não é válido
+            field: null
+
     Unauthorized:
       description: Sem sessão, ou sessão inválida ou expirada
       content:
@@ -2842,16 +3175,6 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
-    InvalidLink:
-      description: Não existe nenhum produto com este link
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-          example:
-            error: Este link já não é válido
-            field: null
-
     NotProductManagers:
       description: O utilizador não é Product Manager nem Project Manager deste produto
       content:
@@ -3084,6 +3407,22 @@ components:
           example: stream
         role:
           $ref: '#/components/schemas/MemberRole'
+        linkToken:
+          type: string
+          nullable: true
+          description: Link para os clientes (/r/{linkToken}); null para os clientes
+          example: atl-7Q2KX9
+
+    UpdateRequestInput:
+      type: object
+      required: [title, description]
+      properties:
+        title:
+          type: string
+          example: Exportar relatórios para Excel
+        description:
+          type: string
+          example: Preciso de exportar os relatórios mensais
 
     RequestCategory:
       type: string
@@ -3642,6 +3981,65 @@ components:
           nullable: true
           description: Objetivo da release
           example: Relatórios e exportações para clientes empresariais
+        impact:
+          type: integer
+          nullable: true
+          example: 8
+        effort:
+          type: integer
+          nullable: true
+          example: 3
+        releaseId:
+          type: string
+          nullable: true
+          example: '2'
+        sprintId:
+          type: string
+          nullable: true
+          example: '14'
+        sprintName:
+          type: string
+          nullable: true
+          example: Sprint 14
+        createdAt:
+          type: string
+          format: date-time
+        archivedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Data em que foi arquivada, ou null
+
+    UpdateFeatureInput:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          example: Exportação de relatórios para Excel
+        description:
+          type: string
+          nullable: true
+
+    ChangeFeatureAssigneeInput:
+      type: object
+      required: [assigneeId]
+      properties:
+        assigneeId:
+          type: integer
+          nullable: true
+          description: Pessoa da equipa da funcionalidade; null deixa-a sem responsável
+          example: 2
+
+    ChangeFeatureEstimateInput:
+      type: object
+      required: [storyPoints]
+      properties:
+        storyPoints:
+          type: integer
+          nullable: true
+          enum: [1, 2, 3, 5, 8, 13, 21, 34, null]
+          example: 5
 
     ChangeFeatureStatusInput:
       type: object

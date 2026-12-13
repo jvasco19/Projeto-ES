@@ -12,15 +12,16 @@ import { Empty, PageLoader, StatusBadge } from '../../components/ui.jsx'
 import { useApi } from '../../data/useApi.js'
 import { api } from '../../lib/api.js'
 import { formatDate, formatDateTime } from '../../lib/format.js'
-import { notifyError, notifySuccess, useAction } from '../../lib/feedback.jsx'
+import { notifyError, notifySuccess } from '../../lib/feedback.jsx'
+import { getUser } from '../../lib/auth.js'
 import { can, featureStatus } from '../../lib/labels.js'
 import { useProduct } from '../../lib/useProduct.js'
 
-function Traceability({ feature, hasStory }) {
+function Traceability({ feature, hasStory, times }) {
   const steps = [
     { icon: 'inbox', title: 'Pedido do cliente', body: feature.request ? `"${feature.request.text}"` : 'Criada pela equipa, sem pedido de cliente.', meta: feature.request ? `${feature.request.id} · ${feature.request.customer} · ${feature.request.submittedAt}` : null },
     { icon: 'description', title: 'User Story', body: hasStory ? `Como ${feature.userStory.role}, quero ${feature.userStory.goal}, para ${feature.userStory.benefit}.` : 'Ainda não há requisitos definidos.', meta: hasStory ? `${feature.criteria.length} critérios de aceitação` : null, warn: !hasStory },
-    { icon: 'code', title: 'Implementação', body: `${featureStatus[feature.status].label}${feature.team ? ` na equipa ${feature.team}` : ''}${feature.sprint ? `, ${feature.sprint}` : ''}.`, meta: feature.release ? `Release ${feature.release}: ${feature.releaseObjective}` : 'Ainda sem release' },
+    { icon: 'code', title: 'Implementação', body: `${featureStatus[feature.status].label}${feature.teamName ? ` na equipa ${feature.teamName}` : ''}${feature.sprintName ? `, ${feature.sprintName}` : ''}.`, meta: feature.releaseName ? `Release ${feature.releaseName}${feature.releaseObjective ? `: ${feature.releaseObjective}` : ''}` : 'Ainda sem release' },
   ]
   return (
     <Stack gap="lg">
@@ -36,19 +37,26 @@ function Traceability({ feature, hasStory }) {
       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
         <Card>
           <Text size="sm" c="dimmed">Lead time · da submissão à entrega</Text>
-          {feature.leadTime ? <Text fz={24} fw={600}>{feature.leadTime}</Text> : (
-            <Group gap="xs" mt={6}><Badge color="stream">Em curso</Badge><Text size="sm" c="dimmed">Calculado na entrega</Text></Group>
+          {times?.leadDays != null ? <Text fz={24} fw={600}>{days(times.leadDays)}</Text> : (
+            <Group gap="xs" mt={6}>
+              <Badge color="stream">{feature.status === 'done' ? 'Sem pedido' : 'Em curso'}</Badge>
+              <Text size="sm" c="dimmed">{feature.status === 'done' ? 'Criada pela equipa, sem pedido de cliente' : 'Calculado na entrega'}</Text>
+            </Group>
           )}
         </Card>
         <Card>
           <Text size="sm" c="dimmed">Cycle time · do início do desenvolvimento à entrega</Text>
-          {feature.status !== 'todo' && feature.cycleTime
-            ? <Text fz={24} fw={600}>{feature.cycleTime} <Text span size="sm" c="dimmed">até agora</Text></Text>
+          {times?.cycleDays != null && times.startedAt
+            ? <Text fz={24} fw={600}>{days(times.cycleDays)} {feature.status !== 'done' && <Text span size="sm" c="dimmed">até agora</Text>}</Text>
             : <Text size="sm" c="dimmed" mt={6}>O desenvolvimento ainda não começou</Text>}
         </Card>
       </SimpleGrid>
     </Stack>
   )
+}
+
+function days(n) {
+  return n === 1 ? '1 dia' : `${n} dias`
 }
 
 const APPROVED_REQUEST = ['approved', 'planned', 'delivered']
@@ -174,9 +182,9 @@ function StoryTab({ feature, storyData, decision, editable, send }) {
 
   return (
     <Stack gap="lg">
-      {feature.release && (
+      {feature.releaseName && feature.releaseObjective && (
         <Text size="sm" c="dimmed">
-          Objetivo da release {feature.release}: <Text span c="var(--mantine-color-text)" fw={500}>{feature.releaseObjective}</Text>
+          Objetivo da release {feature.releaseName}: <Text span c="var(--mantine-color-text)" fw={500}>{feature.releaseObjective}</Text>
         </Text>
       )}
       {request && (
@@ -625,21 +633,36 @@ function History({ feature, productId, featureId }) {
   )
 }
 
-function EditableHeader({ feature, editable, onChange }) {
+function EditableHeader({ feature, editable, onSave }) {
   const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState({ title: feature.title, description: feature.description })
-  const [run, loading] = useAction()
+  const [draft, setDraft] = useState({ title: feature.title, description: feature.description ?? '' })
+  const [error, setError] = useState(null)
+  const [loading, setLoading] = useState(false)
+
+  async function save() {
+    if (!draft.title.trim()) return setError('O título não pode ficar vazio')
+    setLoading(true)
+    try {
+      await onSave(draft)
+      notifySuccess('Funcionalidade atualizada.')
+      setEditing(false)
+    } catch (e) {
+      if (e.field === 'title') setError(e.message)
+      else notifyError(e.message, 'Funcionalidade não atualizada')
+    } finally {
+      setLoading(false)
+    }
+  }
 
   if (editing) {
     return (
       <Stack gap="sm" style={{ flex: '1 1 400px' }}>
-        <TextInput size="md" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.currentTarget.value })} aria-label="Título" data-autofocus />
-        <Textarea autosize minRows={2} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.currentTarget.value })} aria-label="Descrição" />
+        <TextInput size="md" value={draft.title} error={error} aria-label="Título" data-autofocus
+          onChange={(e) => { setDraft({ ...draft, title: e.currentTarget.value }); setError(null) }} />
+        <Textarea autosize minRows={2} value={draft.description} placeholder="Descrição" aria-label="Descrição"
+          onChange={(e) => setDraft({ ...draft, description: e.currentTarget.value })} />
         <Group gap="xs">
-          <Button size="xs" loading={loading} onClick={() => {
-            if (!draft.title.trim()) return notifyError('O título não pode ficar vazio.')
-            run('Funcionalidade atualizada. A versão anterior ficou no histórico.', () => { onChange(draft); setEditing(false) })
-          }}>Guardar</Button>
+          <Button size="xs" loading={loading} onClick={save}>Guardar</Button>
           <Button size="xs" variant="default" onClick={() => setEditing(false)}>Cancelar</Button>
         </Group>
       </Stack>
@@ -653,13 +676,15 @@ function EditableHeader({ feature, editable, onChange }) {
         {editable && (
           <Tooltip label="Editar título e descrição">
             <ActionIcon variant="subtle" color="gray" mt={4} aria-label="Editar título e descrição"
-              onClick={() => { setDraft({ title: feature.title, description: feature.description }); setEditing(true) }}>
+              onClick={() => { setDraft({ title: feature.title, description: feature.description ?? '' }); setError(null); setEditing(true) }}>
               <Icon name="edit" size={18} />
             </ActionIcon>
           </Tooltip>
         )}
       </Group>
-      <Text c="dimmed" mt={6} maw={720}>{feature.description}</Text>
+      <Text c={feature.description ? 'dimmed' : 'dimmed'} fs={feature.description ? undefined : 'italic'} mt={6} maw={720}>
+        {feature.description ?? 'Sem descrição.'}
+      </Text>
     </div>
   )
 }
@@ -669,21 +694,26 @@ export default function FeatureDetail() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const { role, base, productId } = useProduct()
-  const featureApi = useApi(`/products/${productId}/features/${featureId}`)
+  const meId = getUser()?.id
+  const featurePath = `/products/${productId}/features/${featureId}`
+  const featureApi = useApi(featurePath)
 
-  const storyPath = `/products/${productId}/features/${featureId}/story`
+  const storyPath = `${featurePath}/story`
   const storyApi = useApi(storyPath)
   const [storyUpdated, setStoryUpdated] = useState(null)
-  const commentsPath = `/products/${productId}/features/${featureId}/comments`
+  const commentsPath = `${featurePath}/comments`
   const commentsApi = useApi(commentsPath)
   const [commentsUpdated, setCommentsUpdated] = useState(null)
   const teamsApi = useApi(`/products/${productId}/teams`)
   const [teamsUpdated, setTeamsUpdated] = useState(null)
+  const membersApi = useApi(`/products/${productId}/members`)
+  const sprintsApi = useApi(`/products/${productId}/sprints`)
+  const releasesApi = useApi(`/products/${productId}/releases`)
+  const metricsApi = useApi(`/products/${productId}/metrics`)
   const [updated, setUpdated] = useState(null)
   const [changing, setChanging] = useState(false)
-  const [overrides, setOverrides] = useState({})
   const [archiveOpened, archiveModal] = useDisclosure(false)
-  const [runArchive, archiving] = useAction()
+  const [archiving, setArchiving] = useState(false)
 
   if (featureApi.loading || storyApi.loading || commentsApi.loading) return <PageLoader rows={2} />
 
@@ -697,26 +727,9 @@ export default function FeatureDetail() {
     )
   }
 
-  const f = updated ?? featureApi.data
-  const feature = {
-    id: f.id,
-    title: f.title,
-    description: f.description ?? 'Sem descrição.',
-    storyPoints: f.storyPoints,
-    team: f.teamName,
-    teamId: f.teamId,
-    assignee: f.assigneeId,
-    assigneeName: f.assigneeName,
-    release: f.releaseName,
-    releaseObjective: f.releaseObjective,
-    sprint: null,
-    ...overrides,
-    status: f.status,
-    allowedStatuses: f.allowedStatuses,
-    canChangeStatus: f.canChangeStatus,
-    statusLog: f.statusLog,
-    teamLog: f.teamLog,
-  }
+  const feature = { ...(updated ?? featureApi.data) }
+  const archived = Boolean(feature.archivedAt)
+  const times = metricsApi.data?.features.find((t) => String(t.id) === String(feature.id))
 
   const storyData = storyUpdated ?? storyApi.data ?? { request: null, story: null, criteria: [] }
   feature.userStory = storyData.story
@@ -732,7 +745,7 @@ export default function FeatureDetail() {
   const hasStory = Boolean(storyData.story)
   const comments = commentsUpdated ?? commentsApi.data ?? []
   const decision = comments.flatMap((c) => c.replies).find((r) => r.isOfficial) ?? null
-  const nextStatus = f.nextStatus
+  const nextStatus = feature.nextStatus
   const canEdit = can(role, 'editFeature')
 
 
@@ -744,16 +757,19 @@ export default function FeatureDetail() {
     setCommentsUpdated(await api(`${commentsPath}${suffix}`, { method, body }))
   }
 
-  // a carga das equipas muda com a atribuição, por isso a lista é lida outra vez
+  async function reloadFeature() {
+    setUpdated(await api(featurePath))
+  }
+
   async function changeTeam(teamId, confirm) {
-    setUpdated(await api(`/products/${productId}/features/${featureId}/team`, { method: 'PATCH', body: { teamId, confirm } }))
+    setUpdated(await api(`${featurePath}/team`, { method: 'PATCH', body: { teamId, confirm } }))
     setTeamsUpdated(await api(`/products/${productId}/teams`))
   }
 
   async function changeStatus(status) {
     setChanging(true)
     try {
-      setUpdated(await api(`/products/${productId}/features/${featureId}/status`, { method: 'PATCH', body: { status } }))
+      setUpdated(await api(`${featurePath}/status`, { method: 'PATCH', body: { status } }))
       notifySuccess(`Estado alterado para "${featureStatus[status].label}". Registado com data e autor.`)
     } catch (error) {
       notifyError(error.message, error.status === 403 ? 'Acesso negado' : 'Não foi possível mudar o estado')
@@ -762,17 +778,60 @@ export default function FeatureDetail() {
     }
   }
 
+  async function changeSprint(sprintId, confirm) {
+    if (feature.sprintId && String(feature.sprintId) !== sprintId && !confirm) {
+      await api(`/products/${productId}/sprints/${feature.sprintId}/features/${feature.id}`, { method: 'DELETE' })
+      await reloadFeature()
+    }
+    if (sprintId) {
+      await api(`/products/${productId}/sprints/${sprintId}/features`, { method: 'POST', body: { featureId: Number(feature.id), confirm } })
+    }
+    await reloadFeature()
+  }
+
+  async function changeRelease(releaseId) {
+    if (feature.releaseId && String(feature.releaseId) !== releaseId) {
+      await api(`/products/${productId}/releases/${feature.releaseId}/features/${feature.id}`, { method: 'DELETE' })
+      await reloadFeature()
+    }
+    if (releaseId) {
+      await api(`/products/${productId}/releases/${releaseId}/features`, { method: 'POST', body: { featureId: Number(feature.id) } })
+    }
+    await reloadFeature()
+  }
+
+  async function archive() {
+    setArchiving(true)
+    try {
+      await api(`${featurePath}/archive`, { method: 'POST' })
+      notifySuccess(`"${feature.title}" foi arquivada.`)
+      navigate(`${base}/backlog`)
+    } catch (e) {
+      notifyError(e.message, 'Não foi possível arquivar')
+      setArchiving(false)
+    }
+  }
+
+  const editable = !archived
+
   return (
     <>
       <Breadcrumbs mb="md" separator={<Icon name="chevron_right" size={16} />}>
         <Anchor component={Link} to={`${base}/backlog`} size="sm">Backlog</Anchor>
-        <Text size="sm" c="dimmed" ff="monospace">{feature.id}</Text>
+        <Text size="sm" c="dimmed" ff="monospace">F-{feature.id}</Text>
       </Breadcrumbs>
 
+      {archived && (
+        <Alert color="gray" variant="light" icon={<Icon name="archive" />} title="Funcionalidade arquivada" mb="lg">
+          Foi arquivada a {formatDate(feature.archivedAt)}. Já não aparece no backlog nem no board e não pode ser alterada.
+        </Alert>
+      )}
+
       <Group justify="space-between" align="flex-start" mb="xl" gap="md">
-        <EditableHeader key={feature.id} feature={feature} editable={canEdit} onChange={(d) => setOverrides({ ...overrides, ...d })} />
+        <EditableHeader key={feature.id} feature={feature} editable={canEdit && editable}
+          onSave={async (d) => setUpdated(await api(featurePath, { method: 'PATCH', body: d }))} />
         <Group gap="xs">
-          {feature.canChangeStatus && nextStatus && (
+          {editable && feature.canChangeStatus && nextStatus && (
             <Button rightSection={<Icon name="arrow_forward" size={18} />} loading={changing} onClick={() => changeStatus(nextStatus)}>
               Passar a {featureStatus[nextStatus].label}
             </Button>
@@ -787,7 +846,7 @@ export default function FeatureDetail() {
                 Copiar link
               </Menu.Item>
               <Menu.Item leftSection={<Icon name="view_kanban" size={18} />} component={Link} to={`${base}/sprints`}>Ver no board</Menu.Item>
-              {canEdit && (
+              {canEdit && editable && (
                 <>
                   <Menu.Divider />
                   <Menu.Item color="red" leftSection={<Icon name="archive" size={18} />} onClick={archiveModal.open}>Arquivar</Menu.Item>
@@ -812,7 +871,7 @@ export default function FeatureDetail() {
                 rightSection={<Badge size="xs" variant="light" circle>{comments.length}</Badge>}>Discussão</Tabs.Tab>
               <Tabs.Tab value="history" leftSection={<Icon name="history" size={18} />}>Histórico</Tabs.Tab>
             </Tabs.List>
-            <Tabs.Panel value="trace"><Traceability feature={feature} hasStory={hasStory} /></Tabs.Panel>
+            <Tabs.Panel value="trace"><Traceability feature={feature} hasStory={hasStory} times={times} /></Tabs.Panel>
             <Tabs.Panel value="story"><StoryTab feature={feature} storyData={storyData} decision={decision} editable={can(role, 'story')} send={sendStory} /></Tabs.Panel>
             <Tabs.Panel value="deps"><Dependencies productId={productId} featureId={featureId} base={base} canEdit={can(role, 'dependencies')} /></Tabs.Panel>
             <Tabs.Panel value="talk"><Discussion comments={comments} hasStory={hasStory} decision={decision} canDecide={can(role, 'decision')} send={sendComment} /></Tabs.Panel>
@@ -825,8 +884,17 @@ export default function FeatureDetail() {
               <Text fw={600}>Propriedades</Text>
               <StatusBadge status={feature.status} kind="feature" size="sm" />
             </Group>
-            <FeatureProperties feature={feature} role={role} base={base} teams={teamsUpdated ?? teamsApi.data}
-              onChange={(changes) => setOverrides({ ...overrides, ...changes })} onStatusChange={changeStatus} onTeamChange={changeTeam} />
+            <FeatureProperties feature={feature} role={role} base={base} meId={meId}
+              teams={teamsUpdated ?? teamsApi.data} members={membersApi.data} sprints={sprintsApi.data} releases={releasesApi.data}
+              {...(editable ? {
+                onStatusChange: changeStatus,
+                onTeamChange: changeTeam,
+                onAssigneeChange: async (assigneeId) => setUpdated(await api(`${featurePath}/assignee`, { method: 'PATCH', body: { assigneeId } })),
+                onSprintChange: changeSprint,
+                onReleaseChange: changeRelease,
+                onEstimate: async (storyPoints) => setUpdated(await api(`${featurePath}/estimate`, { method: 'PATCH', body: { storyPoints } })),
+                onPriority: async (changes) => { await api(`${featurePath}/priority`, { method: 'PATCH', body: changes }); await reloadFeature() },
+              } : {})} />
           </Card>
         </Grid.Col>
       </Grid>
@@ -834,12 +902,12 @@ export default function FeatureDetail() {
       <Modal opened={archiveOpened} onClose={archiveModal.close} title="Arquivar funcionalidade">
         <Stack>
           <Text size="sm">
-            {feature.id} sai do backlog, do sprint e da release. Os pedidos de clientes ligados a ela continuam visíveis.
+            "{feature.title}" sai do backlog, do board e da carga da equipa. Se ainda não estiver concluída, sai também do sprint
+            e da release. O pedido de origem, a User Story, a discussão e o histórico continuam guardados.
           </Text>
           <Group justify="flex-end">
             <Button variant="default" onClick={archiveModal.close}>Cancelar</Button>
-            <Button color="red" loading={archiving}
-              onClick={() => runArchive(`${feature.id} arquivada.`, () => navigate(`${base}/backlog`))}>Arquivar</Button>
+            <Button color="red" loading={archiving} onClick={archive}>Arquivar</Button>
           </Group>
         </Stack>
       </Modal>

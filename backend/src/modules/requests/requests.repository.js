@@ -135,3 +135,60 @@ export async function findMemberRole(productId, userId) {
     );
     return rows[0]?.role ?? null;
 }
+export async function updateByAuthor(requestId, title, description, userId) {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const { rows } = await client.query(
+            `UPDATE feature_requests
+                SET title = $1, description = $2, updated_at = now()
+              WHERE id = $3 AND status = 'submitted'
+             RETURNING id, title, description, status`,
+            [title, description, requestId]
+        );
+        if (rows.length === 0) {
+            await client.query('ROLLBACK');
+            return null;
+        }
+        await client.query(
+            `INSERT INTO request_versions (request_id, version_number, title, description, edited_by)
+             SELECT $1, COALESCE(MAX(version_number), 0) + 1, $2, $3, $4
+               FROM request_versions
+              WHERE request_id = $1`,
+            [requestId, title, description, userId]
+        );
+        await client.query('COMMIT');
+        return rows[0];
+    } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+    } finally {
+        client.release();
+    }
+}
+
+export async function deleteSubmitted(requestId) {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const { rows: files } = await client.query(
+            'SELECT storage_path AS "storagePath" FROM attachments WHERE request_id = $1',
+            [requestId]
+        );
+        const { rowCount } = await client.query(
+            "DELETE FROM feature_requests WHERE id = $1 AND status = 'submitted'",
+            [requestId]
+        );
+        if (rowCount === 0) {
+            await client.query('ROLLBACK');
+            return null;
+        }
+        await client.query('COMMIT');
+        return files.map((f) => f.storagePath);
+    } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+    } finally {
+        client.release();
+    }
+}

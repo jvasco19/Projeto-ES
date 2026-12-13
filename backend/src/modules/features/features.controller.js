@@ -43,3 +43,28 @@ export async function changePosition(req, res) {
     const list = await service.changePosition(req.member.productId, req.params.featureId, req.body);
     res.json(list);
 }
+export async function update(req, res) {
+    const feature = await service.update(
+        req.member.productId, req.user.id, req.member.role, req.params.featureId, req.body
+    );
+    res.json(feature);
+}
+
+export async function archive(req, res) {
+    await service.archive(req.member.productId, req.user.id, req.params.featureId);
+    res.status(204).end();
+}
+
+export async function changeAssignee(req, res) {
+    const feature = await service.changeAssignee(
+        req.member.productId, req.user.id, req.member.role, req.params.featureId, req.body
+    );
+    res.json(feature);
+}
+
+export async function changeEstimate(req, res) {
+    const feature = await service.changeEstimate(
+        req.member.productId, req.user.id, req.member.role, req.params.featureId, req.body
+    );
+    res.json(feature);
+}

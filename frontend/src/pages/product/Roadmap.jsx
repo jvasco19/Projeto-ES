@@ -153,7 +153,7 @@ function UnplannedItem({ feature }) {
 
 export default function Roadmap() {
   const navigate = useNavigate()
-  const { role, base, product, productId } = useProduct()
+  const { role, base, productId } = useProduct()
   const releasesApi = useApi(`/products/${productId}/releases`)
   const milestonesApi = useApi(`/products/${productId}/milestones`)
   const boardApi = useApi(`/products/${productId}/board`)
@@ -167,9 +167,8 @@ export default function Roadmap() {
 
   if (releasesApi.loading || milestonesApi.loading || boardApi.loading) return <PageLoader rows={2} />
 
-  const isNew = product?.isNew
   const apiError = releasesApi.error ?? milestonesApi.error ?? boardApi.error
-  if (apiError && !isNew) {
+  if (apiError) {
     return (
       <Card>
         <Empty icon="error" title="Não foi possível carregar o roadmap" description={apiError.message} />
@@ -177,10 +176,10 @@ export default function Roadmap() {
     )
   }
 
-  const releaseList = isNew ? [] : (releases ?? releasesApi.data).map(toRelease)
-  const milestoneList = isNew ? [] : milestonesApi.data.map((m) => ({ ...m, id: String(m.id), dateIso: m.dueDate }))
+  const releaseList = (releases ?? releasesApi.data).map(toRelease)
+  const milestoneList = milestonesApi.data.map((m) => ({ ...m, id: String(m.id), dateIso: m.dueDate }))
   const planned = new Set(releaseList.flatMap((r) => r.features.map((f) => f.id)))
-  const unplanned = isNew ? [] : boardApi.data.features.filter((f) => !planned.has(String(f.id)) && f.status !== 'done')
+  const unplanned = boardApi.data.features.filter((f) => !planned.has(String(f.id)) && f.status !== 'done')
     .map((f) => ({ ...f, id: String(f.id) }))
   const history = releaseList.filter((r) => r.status === 'concluida').map((r) => ({ release: r.name, entregues: r.deliveredCount }))
   const canPlan = can(role, 'releases')

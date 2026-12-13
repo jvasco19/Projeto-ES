@@ -6,7 +6,7 @@ export async function findFeatures(productId) {
                 f.story_points AS "storyPoints",
                 COALESCE(f.status <> 'done' AND f.end_date < CURRENT_DATE, false) AS "late"
            FROM features f
-          WHERE f.product_id = $1
+          WHERE f.product_id = $1 AND f.archived_at IS NULL
           ORDER BY f.backlog_position NULLS LAST, f.id`,
         [productId]
     );

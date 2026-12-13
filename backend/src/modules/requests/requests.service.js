@@ -129,3 +129,20 @@ export async function getAttachment(userId, rawAttachmentId) {
 
     return { filePath, fileName: attachment.fileName, mimeType: attachment.mimeType };
 }
+const NOT_EDITABLE = 'A equipa já começou a analisar este pedido, por isso já não o podes alterar';
+
+export async function updateByAuthor(userId, requestId, data = {}) {
+    const title = typeof data.title === 'string' ? data.title.trim() : '';
+    const description = typeof data.description === 'string' ? data.description.trim() : '';
+    if (!title) throw new HttpError(400, 'Indica um título', 'title');
+    if (!description) throw new HttpError(400, 'Descreve o que precisas', 'description');
+    const updated = await repo.updateByAuthor(requestId, title, description, userId);
+    if (!updated) throw new HttpError(409, NOT_EDITABLE);
+    return updated;
+}
+
+export async function withdraw(requestId) {
+    const files = await repo.deleteSubmitted(requestId);
+    if (!files) throw new HttpError(409, NOT_EDITABLE);
+    await Promise.all(files.map((file) => fs.unlink(path.join(UPLOAD_DIR, path.basename(file))).catch(() => {})));
+}

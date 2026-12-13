@@ -27,19 +27,15 @@ function AuthFrame({ title, description, children, footer }) {
 }
 
 // Quando o utilizador chega pelo link de um produto, mostra que produto vai seguir.
-function LinkProduct({ token }) {
-  const productApi = useApi(`/links/${encodeURIComponent(token)}`)
-  if (!productApi.data) return null
+function LinkContext({ next }) {
+  const token = next?.startsWith('/r/') ? next.slice(3) : null
+  const { data: product } = useApi(token ? `/links/${encodeURIComponent(token)}` : null)
+  if (!product) return null
   return (
-    <Alert variant="light" icon={<Icon name="link" />} title={`Seguir ${productApi.data.name}`}>
+    <Alert variant="light" icon={<Icon name="link" />} title={`Seguir ${product.name}`}>
       Inicia sessão ou cria conta para seguires o produto e enviares pedidos à equipa.
     </Alert>
   )
-}
-
-function LinkContext({ next }) {
-  if (!next?.startsWith('/r/')) return null
-  return <LinkProduct token={next.slice(3)} />
 }
 
 function useAuthSubmit(path) {
@@ -145,39 +141,15 @@ export function Register() {
 }
 
 export function Recover() {
-  const [email, setEmail] = useState('')
-  const [error, setError] = useState(null)
-  const [loading, setLoading] = useState(false)
-  const [sent, setSent] = useState(false)
-
-  async function onSubmit(e) {
-    e.preventDefault()
-    if (!emailPattern.test(email)) return setError('Introduz um email válido')
-    // a recuperação da palavra-passe não está ligada à API (não há envio de email)
-    setError('A recuperação da palavra-passe ainda não está disponível.')
-    setLoading(false)
-    setSent(false)
-  }
-
   return (
     <AuthFrame
       title="Recuperar palavra-passe"
-      description="Enviamos-te um link para definires uma nova palavra-passe."
+      description="O Workstream ainda não envia emails, por isso não é possível recuperar a palavra-passe sozinho."
       footer={<Anchor component={Link} to="/login">Voltar a entrar</Anchor>}
     >
-      {sent ? (
-        <Alert color="teal" icon={<Icon name="mark_email_read" />} title="Verifica o teu email">
-          Se existir uma conta associada a {email}, vais receber um link nos próximos minutos.
-        </Alert>
-      ) : (
-        <form onSubmit={onSubmit} noValidate>
-          <Stack>
-            <TextInput label="Email" type="email" autoComplete="email" value={email} error={error}
-              onChange={(e) => setEmail(e.currentTarget.value)} />
-            <Button type="submit" loading={loading} fullWidth>Enviar link</Button>
-          </Stack>
-        </form>
-      )}
+      <Alert color="stream" variant="light" icon={<Icon name="support_agent" />} title="Fala com a equipa">
+        Pede ajuda à equipa do produto que usas (o Project Manager) para recuperares o acesso à tua conta.
+      </Alert>
     </AuthFrame>
   )
 }

@@ -4,25 +4,46 @@ import { Alert, Anchor, Breadcrumbs, Button, Card, Grid, Group, Modal, Stack, Te
 import { Icon } from '../../components/Icon.jsx'
 import { Empty, PageLoader, StatusBadge } from '../../components/ui.jsx'
 import { useApi } from '../../data/useApi.js'
-import { notifyError, useAction } from '../../lib/feedback.jsx'
+import { notifyError, notifySuccess } from '../../lib/feedback.jsx'
 import { requestStatus } from '../../lib/labels.js'
 import { formatDate } from '../../lib/format.js'
-import { openAttachment } from '../../lib/api.js'
+import { api, openAttachment } from '../../lib/api.js'
 
-function EditModal({ request, onClose, onSave }) {
+function EditModal({ request, onClose, onSaved }) {
   const [form, setForm] = useState({ title: request.title, description: request.description })
-  const [run, loading] = useAction()
+  const [errors, setErrors] = useState({})
+  const [loading, setLoading] = useState(false)
+
+  async function save() {
+    const next = {}
+    if (!form.title.trim()) next.title = 'Indica um título'
+    if (!form.description.trim()) next.description = 'Descreve o que precisas'
+    setErrors(next)
+    if (Object.keys(next).length) return
+    setLoading(true)
+    try {
+      const updated = await api(`/requests/${request.id}`, { method: 'PATCH', body: form })
+      onSaved(updated)
+      notifySuccess('Pedido atualizado.')
+      onClose()
+    } catch (e) {
+      if (e.field) setErrors({ [e.field]: e.message })
+      else notifyError(e.message, 'Pedido não atualizado')
+    } finally {
+      setLoading(false)
+    }
+  }
+
   return (
     <Modal opened onClose={onClose} title="Editar pedido">
       <Stack>
-        <TextInput label="Título" withAsterisk value={form.title} onChange={(e) => setForm({ ...form, title: e.currentTarget.value })} />
-        <Textarea label="Descrição" withAsterisk autosize minRows={3} value={form.description}
+        <TextInput label="Título" withAsterisk value={form.title} error={errors.title}
+          onChange={(e) => setForm({ ...form, title: e.currentTarget.value })} />
+        <Textarea label="Descrição" withAsterisk autosize minRows={3} value={form.description} error={errors.description}
           onChange={(e) => setForm({ ...form, description: e.currentTarget.value })} />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>Cancelar</Button>
-          <Button loading={loading} onClick={() => (!form.title.trim() || !form.description.trim()
-            ? notifyError('O título e a descrição são obrigatórios.')
-            : run('Pedido atualizado.', () => { onSave(form); onClose() }))}>Guardar</Button>
+          <Button loading={loading} onClick={save}>Guardar</Button>
         </Group>
       </Stack>
     </Modal>
@@ -36,7 +57,7 @@ export default function RequestDetail() {
   const { data, loading } = useApi(`/me/requests/${requestId}`)
   const [edits, setEdits] = useState(null)
   const [modal, setModal] = useState(null)
-  const [runWithdraw, withdrawing] = useAction()
+  const [withdrawing, setWithdrawing] = useState(false)
 
   if (loading) return <PageLoader rows={1} />
   const request = data && { ...data, ...edits }
@@ -52,6 +73,18 @@ export default function RequestDetail() {
   }
 
   const lastDone = request.timeline.filter((t) => t.date).length - 1
+
+  async function withdraw() {
+    setWithdrawing(true)
+    try {
+      await api(`/requests/${request.id}`, { method: 'DELETE' })
+      notifySuccess('Pedido retirado.')
+      navigate('/me')
+    } catch (e) {
+      notifyError(e.message, 'Pedido não retirado')
+      setWithdrawing(false)
+    }
+  }
 
   return (
     <>
@@ -78,13 +111,16 @@ export default function RequestDetail() {
       {request.status === 'submitted' && (
         <Text size="sm" c="dimmed" mt={-16} mb="lg">Podes editar ou retirar o pedido até a equipa o começar a analisar.</Text>
       )}
-      {modal === 'edit' && <EditModal request={request} onClose={() => setModal(null)} onSave={setEdits} />}
+      {modal === 'edit' && (
+        <EditModal request={request} onClose={() => setModal(null)}
+          onSaved={(u) => setEdits({ ...edits, title: u.title, description: u.description })} />
+      )}
       <Modal opened={modal === 'withdraw'} onClose={() => setModal(null)} title="Retirar pedido">
         <Stack>
-          <Text size="sm">O pedido deixa de ser analisado pela equipa. Os votos de outros clientes também são removidos.</Text>
+          <Text size="sm">O pedido é apagado e deixa de ser analisado pela equipa. Os votos e os anexos também são removidos.</Text>
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setModal(null)}>Cancelar</Button>
-            <Button color="red" loading={withdrawing} onClick={() => runWithdraw('Pedido retirado.', () => navigate('/me'))}>Retirar pedido</Button>
+            <Button color="red" loading={withdrawing} onClick={withdraw}>Retirar pedido</Button>
           </Group>
         </Stack>
       </Modal>
