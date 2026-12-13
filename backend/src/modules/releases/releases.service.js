@@ -60,12 +60,12 @@ function parseObjective(value) {
     return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
-function parseDates(rawStart, rawEnd) {
+function parseDates(rawStart, rawEnd, subject = 'A release') {
     const startDate = parseDate(rawStart);
     if (!startDate) throw new HttpError(400, 'Indica uma data de início válida', 'startDate');
     const endDate = parseDate(rawEnd);
     if (!endDate) throw new HttpError(400, 'Indica uma data de fim válida', 'endDate');
-    if (endDate < startDate) throw new HttpError(400, 'A release tem de terminar depois de começar', 'endDate');
+    if (endDate < startDate) throw new HttpError(400, `${subject} tem de terminar depois de começar`, 'endDate');
     return { startDate, endDate };
 }
 
@@ -149,6 +149,18 @@ export async function addFeature(productId, rawReleaseId, data = {}, userId) {
     }
     await repo.addToRelease(feature.id, release);
     await advanceRequestOfFeature(feature.id, 'planned', ['approved'], userId);
+    return detail(productId, release.id);
+}
+
+export async function changeFeatureDates(productId, rawReleaseId, rawFeatureId, data = {}) {
+    const release = await findReleaseOr404(productId, rawReleaseId);
+    ensureOpen(release);
+    const feature = await findFeatureOr404(productId, rawFeatureId);
+    if (feature.releaseId !== release.id) {
+        throw new HttpError(404, `"${feature.title}" não está na release ${release.name}`);
+    }
+    const { startDate, endDate } = parseDates(data.startDate, data.endDate, 'A funcionalidade');
+    await repo.changeFeatureDates(feature.id, startDate, endDate);
     return detail(productId, release.id);
 }
 
