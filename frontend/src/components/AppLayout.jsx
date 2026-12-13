@@ -25,6 +25,7 @@ const productNav = [
   { to: '/roadmap', label: 'Roadmap', icon: 'timeline' },
   { to: '/metrics', label: 'Métricas', icon: 'monitoring' },
   { to: '/teams', label: 'Equipas', icon: 'groups' },
+  { to: '/settings', label: 'Definições', icon: 'settings' },
 ]
 
 // Opções do botão "Criar", de acordo com o papel no produto
