@@ -31,6 +31,8 @@ const productNav = [
 // Opções do botão "Criar", de acordo com o papel no produto
 const createOptions = [
   { label: 'Funcionalidade', icon: 'add_task', to: '/backlog?criar=funcionalidade', needs: 'backlog' },
+  { label: 'Sprint', icon: 'view_kanban', to: '/sprints?criar=sprint', needs: 'sprints' },
+  { label: 'Release', icon: 'rocket_launch', to: '/roadmap?criar=release', needs: 'releases' },
   { label: 'Milestone', icon: 'flag', to: '/teams?criar=milestone', needs: 'milestones' },
   { label: 'Equipa', icon: 'group_add', to: '/teams?criar=equipa', needs: 'teams' },
   { label: 'Convite', icon: 'person_add', to: '/teams?criar=convite', needs: 'invite' },
@@ -54,7 +56,7 @@ function CreateProductModal({ opened, onClose, onCreate }) {
     setLoading(true)
     try {
       await onCreate(form)
-      notifySuccess(`Produto "${form.name.trim()}" criado. És o Product Manager.`)
+      notifySuccess(`Produto "${form.name.trim()}" criado. És o Project Manager.`)
       setForm({ name: '', description: '' })
       onClose()
     } catch (e) {
@@ -68,7 +70,7 @@ function CreateProductModal({ opened, onClose, onCreate }) {
   return (
     <Modal opened={opened} onClose={onClose} title="Criar produto">
       <Stack>
-        <Text size="sm" c="dimmed">Ficas como Product Manager. A seguir convidas a equipa e partilhas o link com os clientes.</Text>
+        <Text size="sm" c="dimmed">Ficas como Project Manager. A seguir convidas o Product Manager e a equipa e partilhas o link com os clientes.</Text>
         <TextInput label="Nome do produto" withAsterisk placeholder="Ex.: Atlas CRM" value={form.name} error={error} data-autofocus
           onChange={(e) => { setForm({ ...form, name: e.currentTarget.value }); setError(null) }} />
         <Textarea label="Descrição" autosize minRows={2} placeholder="Para quem é e o que resolve" value={form.description}

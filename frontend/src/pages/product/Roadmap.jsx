@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { DndContext, DragOverlay, PointerSensor, pointerWithin, useDraggable, useSensor, useSensors } from '@dnd-kit/core'
 import { BarChart } from '@mantine/charts'
 import {
-  ActionIcon, Alert, Anchor, Badge, Button, Card, Drawer, Grid, Group, Progress, ScrollArea, SegmentedControl, Select, Stack, Text,
+  ActionIcon, Alert, Anchor, Badge, Button, Card, Drawer, Grid, Group, Modal, Progress, ScrollArea, SegmentedControl, Select, Stack,
+  Text, TextInput, Textarea,
 } from '@mantine/core'
 import { Icon } from '../../components/Icon.jsx'
 import { RoadmapTimeline } from '../../components/RoadmapTimeline.jsx'
@@ -18,12 +19,18 @@ import { can } from '../../lib/labels.js'
 import { useProduct } from '../../lib/useProduct.js'
 
 const STATUS = { planned: 'planeada', in_progress: 'em_curso', done: 'concluida' }
+const STATUS_OPTIONS = [
+  { value: 'planned', label: 'Planeada' },
+  { value: 'in_progress', label: 'Em curso' },
+  { value: 'done', label: 'Lançada' },
+]
 
 function toRelease(r) {
   return {
     ...r,
     id: String(r.id),
     status: STATUS[r.status],
+    rawStatus: r.status,
     features: r.features.map((f) => ({
       ...f,
       id: String(f.id),
@@ -32,7 +39,7 @@ function toRelease(r) {
   }
 }
 
-function ReleaseDetail({ release, productId, base, canPlan, onChanged }) {
+function ReleaseDetail({ release, productId, base, canPlan, onChanged, onEdit, onDelete }) {
   const detailApi = useApi(`/products/${productId}/releases/${release.id}`)
   const [detail, setDetail] = useState(null)
   const [adding, setAdding] = useState(null)
@@ -80,9 +87,23 @@ function ReleaseDetail({ release, productId, base, canPlan, onChanged }) {
   return (
     <Stack>
       <div>
-        <Group gap="xs">
-          <Text fw={600} size="xl">{release.name}</Text>
-          <StatusBadge status={release.status} kind="release" />
+        <Group justify="space-between" wrap="nowrap">
+          <Group gap="xs">
+            <Text fw={600} size="xl">{release.name}</Text>
+            <StatusBadge status={release.status} kind="release" />
+          </Group>
+          {canPlan && (
+            <Group gap={4} wrap="nowrap">
+              <ActionIcon variant="subtle" color="gray" aria-label="Editar release" onClick={onEdit}>
+                <Icon name="edit" size={18} />
+              </ActionIcon>
+              {release.status !== 'concluida' && (
+                <ActionIcon variant="subtle" color="red" aria-label="Apagar release" onClick={onDelete}>
+                  <Icon name="delete" size={18} />
+                </ActionIcon>
+              )}
+            </Group>
+          )}
         </Group>
         <Text size="sm" c="dimmed">{formatRange(release.startDate, release.endDate)}</Text>
       </div>
@@ -151,14 +172,106 @@ function UnplannedItem({ feature }) {
   )
 }
 
+// Sem release cria uma nova, com release edita essa
+function ReleaseModal({ release, milestones, onClose, onSave }) {
+  const [form, setForm] = useState(release
+    ? {
+        name: release.name, objective: release.objective ?? '', startDate: release.startDate, endDate: release.endDate,
+        milestoneId: release.milestoneId ? String(release.milestoneId) : null, status: release.rawStatus,
+      }
+    : { name: '', objective: '', startDate: '', endDate: '', milestoneId: null })
+  const [errors, setErrors] = useState({})
+  const [loading, setLoading] = useState(false)
+  const set = (field, value) => { setForm({ ...form, [field]: value }); setErrors({}) }
+
+  async function save() {
+    if (!form.name.trim()) return setErrors({ name: 'Dá um nome à release' })
+    if (!form.startDate) return setErrors({ startDate: 'Escolhe a data de início' })
+    if (!form.endDate) return setErrors({ endDate: 'Escolhe a data de fim' })
+    setLoading(true)
+    try {
+      await onSave({ ...form, name: form.name.trim(), milestoneId: form.milestoneId ? Number(form.milestoneId) : null })
+      onClose()
+    } catch (e) {
+      if (e.field) setErrors({ [e.field]: e.message })
+      else notifyError(e.message)
+      setLoading(false)
+    }
+  }
+
+  return (
+    <Modal opened onClose={onClose} title={release ? `Editar ${release.name}` : 'Nova release'}>
+      <Stack>
+        <TextInput label="Nome" withAsterisk placeholder="Ex.: v3.3" value={form.name} error={errors.name} data-autofocus
+          onChange={(e) => set('name', e.currentTarget.value)} />
+        <Textarea label="Objetivo" autosize minRows={2} placeholder="O que esta release traz aos clientes"
+          value={form.objective} onChange={(e) => set('objective', e.currentTarget.value)} />
+        <Group grow align="flex-start">
+          <TextInput label="Início" withAsterisk type="date" value={form.startDate} error={errors.startDate}
+            onChange={(e) => set('startDate', e.currentTarget.value)} />
+          <TextInput label="Fim" withAsterisk type="date" value={form.endDate} error={errors.endDate}
+            onChange={(e) => set('endDate', e.currentTarget.value)} />
+        </Group>
+        <Select label="Milestone" placeholder="Sem milestone" clearable value={form.milestoneId} error={errors.milestoneId}
+          data={milestones.map((m) => ({ value: m.id, label: `${m.name} · ${formatDate(m.dueDate, false)}` }))}
+          description="Entrega acordada com o cliente a que esta release responde."
+          onChange={(v) => set('milestoneId', v)} />
+        {release && (
+          <Select label="Estado" data={STATUS_OPTIONS} value={form.status} allowDeselect={false} error={errors.status}
+            description="Uma release lançada fica no histórico de entregas e já não muda de funcionalidades."
+            onChange={(v) => set('status', v)} />
+        )}
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>Cancelar</Button>
+          <Button loading={loading} onClick={save}>{release ? 'Guardar' : 'Criar release'}</Button>
+        </Group>
+      </Stack>
+    </Modal>
+  )
+}
+
+function DeleteReleaseModal({ release, onClose, onConfirm }) {
+  const [loading, setLoading] = useState(false)
+
+  async function confirm() {
+    setLoading(true)
+    try {
+      await onConfirm()
+      onClose()
+    } catch (e) {
+      notifyError(e.message, 'Não foi possível apagar')
+      setLoading(false)
+    }
+  }
+
+  return (
+    <Modal opened onClose={onClose} title={`Apagar ${release.name}`}>
+      <Stack>
+        <Text size="sm">
+          {release.features.length > 0
+            ? `As ${release.features.length} funcionalidades da release voltam a estar por planear.`
+            : 'A release ainda não tem funcionalidades.'} Esta ação não pode ser desfeita.
+        </Text>
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>Cancelar</Button>
+          <Button color="red" loading={loading} onClick={confirm}>Apagar release</Button>
+        </Group>
+      </Stack>
+    </Modal>
+  )
+}
+
 export default function Roadmap() {
   const navigate = useNavigate()
   const { role, base, productId } = useProduct()
+  const [params, setParams] = useSearchParams()
   const releasesApi = useApi(`/products/${productId}/releases`)
   const milestonesApi = useApi(`/products/${productId}/milestones`)
   const boardApi = useApi(`/products/${productId}/board`)
   const today = dayjs().format('YYYY-MM-DD')
   const [releases, setReleases] = useState(null)
+  // 'criar' | 'editar' | 'apagar'
+  const [modal, setModal] = useState(params.get('criar') === 'release' ? 'criar' : null)
   const [months, setMonths] = useState('6')
   const [windowStart, setWindowStart] = useState(dayjs().startOf('month').subtract(2, 'month').format('YYYY-MM-DD'))
   const [openId, setOpenId] = useState(null)
@@ -195,6 +308,31 @@ export default function Roadmap() {
     }
   }
 
+  function closeModal() {
+    setModal(null)
+    if (params.get('criar')) setParams({}, { replace: true })
+  }
+
+  async function createRelease(form) {
+    const created = await api(`/products/${productId}/releases`, { method: 'POST', body: form })
+    await refresh()
+    if (created.startDate) setWindowStart(dayjs(created.startDate).startOf('month').format('YYYY-MM-DD'))
+    notifySuccess(`Release ${created.name} criada. Arrasta funcionalidades para a planear.`)
+  }
+
+  async function editRelease(form) {
+    const updated = await api(`/products/${productId}/releases/${open.id}`, { method: 'PATCH', body: form })
+    await refresh()
+    notifySuccess(`Release ${updated.name} atualizada.`)
+  }
+
+  async function deleteRelease() {
+    await api(`/products/${productId}/releases/${open.id}`, { method: 'DELETE' })
+    setOpenId(null)
+    await refresh()
+    notifySuccess(`Release ${open.name} apagada.`)
+  }
+
   async function onDragEnd({ active, over }) {
     setDragId(null)
     if (!over) return
@@ -215,7 +353,15 @@ export default function Roadmap() {
       <PageHeader
         title="Roadmap"
         description="Releases ao longo do tempo, com o objetivo de cada uma e as milestones acordadas com o cliente."
+        actions={canPlan && (
+          <Button leftSection={<Icon name="add" size={18} />} onClick={() => setModal('criar')}>Nova release</Button>
+        )}
       />
+      {canPlan && modal === 'criar' && <ReleaseModal milestones={milestoneList} onClose={closeModal} onSave={createRelease} />}
+      {canPlan && modal === 'editar' && open && (
+        <ReleaseModal key={open.id} release={open} milestones={milestoneList} onClose={closeModal} onSave={editRelease} />
+      )}
+      {canPlan && modal === 'apagar' && open && <DeleteReleaseModal release={open} onClose={closeModal} onConfirm={deleteRelease} />}
 
       <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={(e) => setDragId(e.active.id)} onDragEnd={onDragEnd}
         onDragCancel={() => setDragId(null)}>
@@ -244,7 +390,7 @@ export default function Roadmap() {
 
               {releaseList.length === 0 ? (
                 <Empty icon="timeline" title="Ainda não existem itens planeados"
-                  description="As releases são planeadas pelo Project Manager (Scrum Master)." />
+                  description={canPlan ? 'Cria a primeira release com o botão "Nova release".' : 'As releases são planeadas pelo Project Manager.'} />
               ) : (
                 <ScrollArea type="auto" offsetScrollbars="x">
                   <RoadmapTimeline
@@ -320,7 +466,8 @@ export default function Roadmap() {
 
       <Drawer opened={!!open} onClose={() => setOpenId(null)} position="right" size="md" title={<Text size="sm" c="dimmed">Release</Text>}>
         {open && (
-          <ReleaseDetail key={open.id} release={open} productId={productId} base={base} canPlan={canPlan} onChanged={refresh} />
+          <ReleaseDetail key={open.id} release={open} productId={productId} base={base} canPlan={canPlan} onChanged={refresh}
+            onEdit={() => setModal('editar')} onDelete={() => setModal('apagar')} />
         )}
       </Drawer>
     </>
