@@ -17,6 +17,12 @@ storiesRouter.post(path, ...pm, controller.create);
 
 storiesRouter.patch(path, ...pm, controller.update);
 
+storiesRouter.delete(path, ...pm, controller.discard);
+
+storiesRouter.post(`${path}/generate`, ...pm, controller.generate);
+
+storiesRouter.post(`${path}/confirm`, ...pm, controller.confirm);
+
 storiesRouter.post(`${path}/criteria`, ...pm, controller.addCriterion);
 
 storiesRouter.patch(`${path}/criteria/:criterionId`, ...pm, controller.updateCriterion);

@@ -1268,6 +1268,175 @@ paths:
               example:
                 error: Esta funcionalidade ainda não tem User Story
                 field: null
+        '409':
+          description: A User Story ainda é um rascunho por confirmar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Confirma primeiro o rascunho da User Story
+                field: null
+    delete:
+      tags: [User Stories]
+      summary: Descarta o rascunho da User Story
+      description: >
+        Só para o Product Manager e só enquanto a User Story é um rascunho gerado pela IA
+        ainda por confirmar. Depois de descartado, a funcionalidade volta a não ter User Story.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/FeatureId'
+      responses:
+        '200':
+          description: Rascunho descartado (story passa a null)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoryResult'
+        '400':
+          $ref: '#/components/responses/InvalidFeatureId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotProductManager'
+        '404':
+          description: A funcionalidade não existe ou ainda não tem User Story
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: A User Story já está confirmada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Só é possível descartar um rascunho por confirmar
+                field: null
+
+  /products/{productId}/features/{featureId}/story/generate:
+    post:
+      tags: [User Stories]
+      summary: Gera com IA um rascunho da User Story a partir do pedido do cliente
+      description: >
+        Só para o Product Manager. Usa o título e a descrição do pedido de origem da
+        funcionalidade, que tem de estar aprovado. O rascunho fica guardado com state draft
+        e aiGenerated true, por confirmar, e ainda não conta como versão dos requisitos.
+        Se a descrição do pedido tiver menos de 30 caracteres, a IA não é chamada.
+        Se o serviço de IA falhar ou devolver uma resposta inválida, nada é guardado.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/FeatureId'
+      responses:
+        '201':
+          description: Rascunho gerado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoryResult'
+              example:
+                request:
+                  id: '14'
+                  title: Ver tudo o que aconteceu com um cliente
+                  description: Uma cronologia com os contactos, negócios e emails de cada cliente.
+                  status: delivered
+                  authorName: Sofia Martins
+                  createdAt: '2026-10-06T00:00:00.000Z'
+                story:
+                  id: '7'
+                  role: gestor de conta
+                  goal: ver numa cronologia os contactos, negócios e emails de cada cliente
+                  benefit: preparar as reuniões sem procurar a informação em vários sítios
+                  state: draft
+                  aiGenerated: true
+                  createdBy: Inês Carvalho
+                  createdAt: '2026-12-13T10:00:00.000Z'
+                  updatedAt: '2026-12-13T10:00:00.000Z'
+                criteria: []
+        '400':
+          description: Id inválido, funcionalidade sem pedido de cliente ou pedido com pouca informação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: O pedido tem pouca informação para gerar a User Story. Escreve-a manualmente.
+                field: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotProductManager'
+        '404':
+          $ref: '#/components/responses/FeatureNotFound'
+        '409':
+          description: A funcionalidade já tem User Story ou o pedido ainda não foi aprovado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Esta funcionalidade já tem User Story
+                field: null
+        '503':
+          $ref: '#/components/responses/AiUnavailable'
+
+  /products/{productId}/features/{featureId}/story/confirm:
+    post:
+      tags: [User Stories]
+      summary: Confirma o rascunho da User Story
+      description: >
+        Só para o Product Manager. Recebe o papel, o objetivo e o benefício, editados ou
+        não, guarda-os e passa a User Story a confirmed. É nesta altura que fica guardada a
+        versão inicial dos requisitos.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/FeatureId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoryInput'
+            example:
+              role: gestor de conta
+              goal: ver tudo o que aconteceu com um cliente
+              benefit: preparar as reuniões em poucos minutos
+      responses:
+        '200':
+          description: User Story confirmada e guardada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoryResult'
+        '400':
+          description: Campo vazio ou demasiado longo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Preenche o benefício
+                field: benefit
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotProductManager'
+        '404':
+          description: A funcionalidade não existe ou ainda não tem User Story
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: A User Story já está confirmada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Esta User Story já está confirmada
+                field: null
 
   /products/{productId}/features/{featureId}/story/criteria:
     post:
@@ -2814,6 +2983,15 @@ components:
             $ref: '#/components/schemas/Error'
           example:
             error: Nao tens permissao para esta acao
+            field: null
+    AiUnavailable:
+      description: O serviço de IA falhou (rede, quota, tempo esgotado) ou devolveu uma resposta inválida; nada foi guardado
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: O serviço de IA não está disponível de momento. Tenta novamente daqui a pouco.
             field: null
     InvalidReleaseId:
       description: Id da release ou da funcionalidade inválido
