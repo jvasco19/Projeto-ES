@@ -12,11 +12,11 @@ export async function createWithOwner({ name, description, linkToken }, userId) 
         );
         await client.query(
             `INSERT INTO product_members (product_id, user_id, role)
-             VALUES ($1, $2, 'product_manager')`,
+             VALUES ($1, $2, 'project_manager')`,
             [rows[0].id, userId]
         );
         await client.query('COMMIT');
-        return { ...rows[0], role: 'product_manager' };
+        return { ...rows[0], role: 'project_manager' };
     } catch (err) {
         await client.query('ROLLBACK');
         throw err;

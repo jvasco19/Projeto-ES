@@ -1,5 +1,6 @@
 import { HttpError } from '../../utils/HttpError.js';
 import * as repo from './features.repository.js';
+import { advanceRequestOfFeature } from '../requests/requests.repository.js';
 import { findMember } from '../members/members.repository.js';
 
 const FLOW = ['todo', 'in_progress', 'in_review', 'done'];
@@ -23,8 +24,11 @@ function nextStatus(status) {
     return FLOW[FLOW.indexOf(status) + 1] ?? null;
 }
 
-function canChange(role, myTeamId, feature) {
-    return role === 'developer' && feature.teamId !== null && feature.teamId === myTeamId;
+// mudam o estado os developers da equipa da funcionalidade e quem for o responsável por ela
+function canChange(role, myTeamId, feature, userId) {
+    const isAssignee = feature.assigneeId !== null && String(feature.assigneeId) === String(userId);
+    const isTeamDeveloper = role === 'developer' && feature.teamId !== null && feature.teamId === myTeamId;
+    return isAssignee || isTeamDeveloper;
 }
 
 async function findFeatureOr404(productId, rawFeatureId) {
@@ -54,7 +58,8 @@ export async function board(productId, userId, role) {
             teamName: f.teamName,
             assigneeId: f.assigneeId,
             assigneeName: f.assigneeName,
-            canMove: canChange(role, myTeamId, f),
+            sprintId: f.sprintId,
+            canMove: canChange(role, myTeamId, f, userId),
         })),
     };
 }
@@ -85,7 +90,7 @@ export async function detail(productId, userId, role, rawFeatureId) {
         archivedAt: feature.archivedAt,
         nextStatus: nextStatus(feature.status),
         allowedStatuses: allowedStatuses(feature.status),
-        canChangeStatus: canChange(role, myTeamId, feature),
+        canChangeStatus: canChange(role, myTeamId, feature, userId),
         statusLog,
         teamLog,
     };
@@ -96,8 +101,8 @@ export async function changeStatus(productId, userId, role, rawFeatureId, data =
     if (!FLOW.includes(status)) throw new HttpError(400, 'Escolhe um estado válido', 'status');
     const feature = await findActiveFeatureOr404(productId, rawFeatureId);
     const myTeamId = await repo.findUserTeamId(productId, userId);
-    if (!canChange(role, myTeamId, feature)) {
-        throw new HttpError(403, 'Esta funcionalidade está atribuída a outra equipa');
+    if (!canChange(role, myTeamId, feature, userId)) {
+        throw new HttpError(403, 'Só os developers da equipa da funcionalidade e o responsável mudam o estado');
     }
     if (status === feature.status) {
         throw new HttpError(400, `A funcionalidade já está em "${LABELS[status]}"`, 'status');
@@ -110,6 +115,10 @@ export async function changeStatus(productId, userId, role, rawFeatureId, data =
     const changed = await repo.changeStatus(feature.id, feature.status, status, userId);
     if (!changed) {
         throw new HttpError(409, 'O estado foi alterado por outra pessoa. Atualiza a página.');
+    }
+    // quando a funcionalidade é concluída, o pedido de onde veio fica entregue
+    if (status === 'done') {
+        await advanceRequestOfFeature(feature.id, 'delivered', ['approved', 'planned'], userId);
     }
     return detail(productId, userId, role, feature.id);
 }
@@ -222,6 +231,9 @@ async function checkAssignee(productId, userId, role, feature, assigneeId) {
         const member = await findMember(productId, assigneeId);
         if (!member || Number(member.teamId) !== Number(feature.teamId)) {
             throw new HttpError(400, `Escolhe uma pessoa da equipa ${feature.teamName}`, 'assigneeId');
+        }
+        if (member.role !== 'developer') {
+            throw new HttpError(400, 'Só os developers podem ser responsáveis por uma funcionalidade', 'assigneeId');
         }
         return;
     }

@@ -33,7 +33,7 @@ async function findByLinkOr404(linkToken) {
     return product;
 }
 
-// quem cria o produto fica como Product Manager
+// quem cria o produto fica como Project Manager
 export async function create(userId, data = {}) {
     const name = parseName(data.name);
     const description = parseDescription(data.description);

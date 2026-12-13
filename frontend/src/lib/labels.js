@@ -7,8 +7,8 @@ export const roleLabels = {
 }
 
 export const roleHints = {
-  product_manager: 'Product Owner: gere pedidos, backlog e User Stories',
-  project_manager: 'Scrum Master: gere equipas, releases e milestones',
+  product_manager: 'Product Owner: analisa pedidos, prioriza o backlog e escreve as User Stories',
+  project_manager: 'Gere o projeto: equipas, milestones, sprints, releases e riscos',
   developer: 'Equipa de desenvolvimento: atualiza o estado do trabalho',
 }
 
@@ -50,11 +50,11 @@ export const releaseStatus = {
 
 // Permissões por papel, de acordo com as user stories e com os papéis Scrum.
 const permissions = {
-  // Product Owner
-  product_manager: ['invite', 'settings', 'triage', 'backlog', 'priority', 'story', 'sprintPlan', 'decision', 'estimate', 'editFeature'],
-  // Scrum Master
-  project_manager: ['invite', 'releases', 'teams', 'milestones', 'settings', 'assignTeam', 'assign', 'sprints', 'dependencies'],
-  // Equipa de desenvolvimento (atribui-se a si própria)
+  // Product Owner (o quê e porquê)
+  product_manager: ['invite', 'settings', 'triage', 'backlog', 'priority', 'story', 'sprintPlan', 'decision', 'editFeature'],
+  // Gestão do projeto e da entrega (quando, quem e com que risco)
+  project_manager: ['invite', 'settings', 'teams', 'milestones', 'sprints', 'releases', 'assignTeam', 'assign', 'dependencies'],
+  // Developers do Scrum (estimam, atribuem-se a si próprios e atualizam o estado)
   developer: ['status', 'selfAssign', 'estimate'],
 }
 

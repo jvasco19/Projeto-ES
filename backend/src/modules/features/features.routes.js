@@ -21,7 +21,7 @@ featuresRouter.get('/products/:productId/features/:featureId',
 
 featuresRouter.patch('/products/:productId/features/:featureId/status',
     requireAuth,
-    requireRole('developer'),
+    requireRole(...TEAM_ROLES),
     controller.changeStatus
 );
 
@@ -74,6 +74,6 @@ featuresRouter.patch('/products/:productId/features/:featureId/assignee',
 
 featuresRouter.patch('/products/:productId/features/:featureId/estimate',
     requireAuth,
-    requireRole('product_manager', 'developer'),
+    requireRole('developer'),
     controller.changeEstimate
 );

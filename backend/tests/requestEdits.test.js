@@ -14,8 +14,10 @@ describe('O cliente edita ou retira um pedido', () => {
         customer = await login(users.customer);
         otherCustomer = await login(users.otherCustomer);
         pm = await login(users.productManager);
-        const product = (await as(pm).post('/api/products').send({ name: 'Produto dos pedidos' })).body;
+        const projectManager = await login(users.projectManager);
+        const product = (await as(projectManager).post('/api/products').send({ name: 'Produto dos pedidos' })).body;
         productId = product.id;
+        await as(projectManager).post(`/api/products/${productId}/members`).send({ email: users.productManager, role: 'product_manager' });
         await as(customer).post(`/api/links/${product.linkToken}/follow`);
         await as(otherCustomer).post(`/api/links/${product.linkToken}/follow`);
     });

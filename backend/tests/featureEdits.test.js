@@ -17,10 +17,10 @@ describe('Editar, estimar, atribuir e arquivar funcionalidades', () => {
         otherDeveloper = await login(users.otherTeamDeveloper);
         customer = await login(users.customer);
 
-        const product = await as(pm).post('/api/products').send({ name: 'Produto das edições' });
+        const product = await as(projectManager).post('/api/products').send({ name: 'Produto das edições' });
         productId = product.body.id;
         base = `/api/products/${productId}`;
-        await as(pm).post(`${base}/members`).send({ email: users.projectManager, role: 'project_manager' });
+        await as(projectManager).post(`${base}/members`).send({ email: users.productManager, role: 'product_manager' });
         coreId = (await as(projectManager).post(`${base}/teams`).send({ name: 'Core', capacity: 40 })).body.id;
         growthId = (await as(projectManager).post(`${base}/teams`).send({ name: 'Growth', capacity: 40 })).body.id;
         developerId = (await as(projectManager).post(`${base}/members`).send({ email: users.developer, role: 'developer', teamId: coreId })).body.id;
@@ -68,25 +68,25 @@ describe('Editar, estimar, atribuir e arquivar funcionalidades', () => {
     });
 
     describe('story points', () => {
-        it('o Product Manager e os developers estimam com valores de Fibonacci', async () => {
+        it('os developers estimam com valores de Fibonacci', async () => {
             const id = await newFeature('Pesquisa');
-            const byPm = await as(pm).patch(`${base}/features/${id}/estimate`).send({ storyPoints: 5 });
-            expect(byPm.status).toBe(200);
-            expect(byPm.body.storyPoints).toBe(5);
-
             const byDev = await as(developer).patch(`${base}/features/${id}/estimate`).send({ storyPoints: 8 });
             expect(byDev.status).toBe(200);
             expect(byDev.body.storyPoints).toBe(8);
 
-            const cleared = await as(pm).patch(`${base}/features/${id}/estimate`).send({ storyPoints: null });
+            const byOther = await as(otherDeveloper).patch(`${base}/features/${id}/estimate`).send({ storyPoints: 5 });
+            expect(byOther.body.storyPoints).toBe(5);
+
+            const cleared = await as(developer).patch(`${base}/features/${id}/estimate`).send({ storyPoints: null });
             expect(cleared.body.storyPoints).toBeNull();
         });
 
-        it('valores fora da sequência dão erro e o Project Manager não estima', async () => {
+        it('valores fora da sequência dão erro e só os developers estimam', async () => {
             const id = await newFeature('Importar CSV');
-            const res = await as(pm).patch(`${base}/features/${id}/estimate`).send({ storyPoints: 4 });
+            const res = await as(developer).patch(`${base}/features/${id}/estimate`).send({ storyPoints: 4 });
             expect(res.status).toBe(400);
             expect(res.body.field).toBe('storyPoints');
+            expect((await as(pm).patch(`${base}/features/${id}/estimate`).send({ storyPoints: 3 })).status).toBe(403);
             expect((await as(projectManager).patch(`${base}/features/${id}/estimate`).send({ storyPoints: 3 })).status).toBe(403);
         });
     });
@@ -159,7 +159,7 @@ describe('Editar, estimar, atribuir e arquivar funcionalidades', () => {
         it('a funcionalidade arquivada sai do backlog e do board, mas continua acessível', async () => {
             const id = await newFeature('Relatório antigo');
             await as(projectManager).patch(`${base}/features/${id}/team`).send({ teamId: growthId });
-            await as(pm).patch(`${base}/features/${id}/estimate`).send({ storyPoints: 13 });
+            await as(developer).patch(`${base}/features/${id}/estimate`).send({ storyPoints: 13 });
             const before = (await as(projectManager).get(`${base}/teams`)).body.find((t) => t.name === 'Growth').load;
 
             const res = await as(pm).post(`${base}/features/${id}/archive`);
@@ -182,7 +182,7 @@ describe('Editar, estimar, atribuir e arquivar funcionalidades', () => {
             await as(pm).post(`${base}/features/${id}/archive`);
             expect((await as(pm).patch(`${base}/features/${id}`).send({ title: 'Outro' })).status).toBe(409);
             expect((await as(pm).post(`${base}/features/${id}/archive`)).status).toBe(409);
-            expect((await as(pm).patch(`${base}/features/${id}/estimate`).send({ storyPoints: 3 })).status).toBe(409);
+            expect((await as(developer).patch(`${base}/features/${id}/estimate`).send({ storyPoints: 3 })).status).toBe(409);
         });
 
         it('só o Product Manager arquiva', async () => {

@@ -132,7 +132,8 @@ export function FeatureProperties({
     disabled: s !== feature.status && !allowed.includes(s),
   }))
   const canChangeStatus = Boolean(onStatusChange) && (feature.canChangeStatus ?? can(role, 'status'))
-  const teamMembers = (members ?? []).filter((m) => feature.teamId && String(m.teamId) === String(feature.teamId))
+  // só os developers da equipa podem ser responsáveis
+  const teamMembers = (members ?? []).filter((m) => m.role === 'developer' && feature.teamId && String(m.teamId) === String(feature.teamId))
   const myTeamId = (members ?? []).find((m) => String(m.id) === String(meId))?.teamId
   const canSelfAssign = can(role, 'selfAssign') && Boolean(feature.teamId) && String(myTeamId) === String(feature.teamId)
   const sprintOptions = withCurrent(
