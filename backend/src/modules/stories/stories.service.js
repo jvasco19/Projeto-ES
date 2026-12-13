@@ -89,17 +89,19 @@ export async function create(productId, rawFeatureId, userId, data = {}) {
 export async function generate(productId, rawFeatureId, userId) {
     const { feature, story } = await load(productId, rawFeatureId, false);
     if (story) throw new HttpError(409, 'Esta funcionalidade já tem User Story');
-    if (!feature.requestId) {
-        throw new HttpError(400, 'Esta funcionalidade não veio de um pedido de cliente. Escreve a User Story manualmente.');
-    }
-    if (!APPROVED.includes(feature.requestStatus)) {
-        throw new HttpError(409, 'O pedido tem de estar aprovado para criar a User Story');
-    }
-    if ((feature.requestDescription ?? '').trim().length < MIN_REQUEST_TEXT) {
-        throw new HttpError(400, 'O pedido tem pouca informação para gerar a User Story. Escreve-a manualmente.');
+
+    let source = { title: feature.title, description: feature.description ?? '' };
+    if (feature.requestId) {
+        if (!APPROVED.includes(feature.requestStatus)) {
+            throw new HttpError(409, 'O pedido tem de estar aprovado para criar a User Story');
+        }
+        if ((feature.requestDescription ?? '').trim().length < MIN_REQUEST_TEXT) {
+            throw new HttpError(400, 'O pedido tem pouca informação para gerar a User Story. Escreve-a manualmente.');
+        }
+        source = { title: feature.requestTitle, description: feature.requestDescription };
     }
 
-    const draft = await ai.generateStory({ title: feature.requestTitle, description: feature.requestDescription });
+    const draft = await ai.generateStory(source);
     await repo.createDraft(feature.id, validDraft(draft), userId);
     return result(feature);
 }
