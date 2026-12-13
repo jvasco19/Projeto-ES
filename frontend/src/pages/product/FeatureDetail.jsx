@@ -220,11 +220,9 @@ function StoryTab({ feature, storyData, decision, editable, send }) {
             <Text size="sm">Cria a User Story para que a equipa saiba exatamente o que desenvolver.</Text>
             {editable ? (
               <Group mt="md" gap="sm">
-                {request && (
-                  <Button size="xs" color="violet" leftSection={<Icon name="auto_awesome" size={16} />} loading={generating} onClick={generate}>
-                    Gerar com IA
-                  </Button>
-                )}
+                <Button size="xs" color="violet" leftSection={<Icon name="auto_awesome" size={16} />} loading={generating} onClick={generate}>
+                  Gerar com IA
+                </Button>
                 <Button size="xs" variant="default" disabled={generating} onClick={() => setMode('manual')}>Escrever manualmente</Button>
               </Group>
             ) : <Text size="sm" mt={4}>O Product Manager vai escrevê-la.</Text>}

@@ -102,9 +102,14 @@ describe('Geração automática de User Stories', () => {
         expect((await as(pm).delete(story)).status).toBe(409);
     });
 
-    it('uma funcionalidade sem pedido de cliente não pode ser gerada', async () => {
-        const res = await as(pm).post('/api/products/1/features/7/story/generate');
-        expect(res.status).toBe(400);
+    it('uma funcionalidade sem pedido de cliente gera o rascunho a partir do título', async () => {
+        const path = '/api/products/1/features/7/story';
+        const res = await as(pm).post(`${path}/generate`);
+        expect(res.status).toBe(201);
+        expect(res.body.request).toBeNull();
+        expect(res.body.story.state).toBe('draft');
+        expect(res.body.story.goal).toBe('ordenar listas por data de atualização');
+        expect((await as(pm).delete(path)).status).toBe(200);
     });
 
     it('só o Product Manager gera User Stories', async () => {
