@@ -223,6 +223,7 @@ export default function Teams() {
   }
 
   const canManage = can(role, 'teams')
+  const canInvite = can(role, 'invite')
   const myId = String(getUser()?.id ?? '')
   const memberList = members ?? membersApi.data
   // As pessoas de cada equipa vêm da lista de membros (teamId), para os dois separadores mostrarem o mesmo
@@ -268,10 +269,10 @@ export default function Teams() {
       <PageHeader
         title="Equipas"
         description="Quem trabalha no produto, com que papel e em que equipa. As funcionalidades são atribuídas a uma equipa e, dentro dela, a um developer."
-        actions={canManage && (
+        actions={(canManage || canInvite) && (
           <>
-            <Button variant="default" leftSection={<Icon name="group_add" size={18} />} onClick={() => setModal('equipa')}>Nova equipa</Button>
-            <Button leftSection={<Icon name="person_add" size={18} />} onClick={() => setModal('convite')}>Convidar</Button>
+            {canManage && <Button variant="default" leftSection={<Icon name="group_add" size={18} />} onClick={() => setModal('equipa')}>Nova equipa</Button>}
+            {canInvite && <Button leftSection={<Icon name="person_add" size={18} />} onClick={() => setModal('convite')}>Convidar</Button>}
           </>
         )}
       />

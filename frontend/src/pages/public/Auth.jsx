@@ -3,8 +3,6 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Alert, Anchor, Button, Card, Center, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core'
 import { Icon } from '../../components/Icon.jsx'
 import { Logo } from '../../components/ui.jsx'
-import { customerProducts, products } from '../../data/mockData.js'
-import { fakeRequest } from '../../data/useData.js'
 import { saveSession } from '../../lib/auth.js'
 import { api } from '../../lib/api.js'
 const emailPattern = /^\S+@\S+\.\S+$/
@@ -30,8 +28,9 @@ function AuthFrame({ title, description, children, footer }) {
 // Quando o utilizador chega pelo link de um produto, mostra para onde vai o pedido.
 function LinkContext({ next }) {
   const id = next?.match(/^\/me\/new\/([^/]+)/)?.[1]
-  const product = [...products, ...customerProducts].find((p) => p.id === id)
-  if (!product) return null
+  // ainda não existe endpoint para ler o nome do produto
+  if (!id) return null
+  const product = { name: `o produto ${id}` }
   return (
     <Alert variant="light" icon={<Icon name="link" />} title={`Pedido para ${product.name}`}>
       Inicia sessão ou cria conta para enviares o teu pedido e acompanhares o estado.
@@ -150,11 +149,10 @@ export function Recover() {
   async function onSubmit(e) {
     e.preventDefault()
     if (!emailPattern.test(email)) return setError('Introduz um email válido')
-    setError(null)
-    setLoading(true)
-    await fakeRequest()
+    // a recuperação da palavra-passe não está ligada à API (não há envio de email)
+    setError('A recuperação da palavra-passe ainda não está disponível.')
     setLoading(false)
-    setSent(true)
+    setSent(false)
   }
 
   return (

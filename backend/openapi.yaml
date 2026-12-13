@@ -587,6 +587,9 @@ paths:
     post:
       tags: [Membros]
       summary: Convida (adiciona) ao produto uma pessoa que já tem conta
+      description: >
+        Só para o Product Manager e o Project Manager. Assim, quem cria um produto
+        (que fica como Product Manager) pode convidar o Project Manager e o resto da equipa.
       parameters:
         - $ref: '#/components/parameters/ProductId'
       requestBody:
@@ -2003,7 +2006,7 @@ paths:
     post:
       tags: [Produtos]
       summary: Cria um produto
-      description: Quem cria o produto fica como Project Manager. É gerado o link para os clientes.
+      description: Quem cria o produto fica como Product Manager. É gerado o link para os clientes.
       requestBody:
         required: true
         content:
@@ -3935,7 +3938,7 @@ components:
           example: atl-3F9A1C
         role:
           type: string
-          enum: [project_manager]
+          enum: [product_manager]
 
     MilestoneInput:
       type: object

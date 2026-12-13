@@ -11,12 +11,20 @@ describe('Espaço de trabalho: produtos, equipas e milestones', () => {
         customer = await login(users.customer);
     });
 
-    it('quem cria um produto fica como Project Manager', async () => {
+    it('quem cria um produto fica como Product Manager', async () => {
         const res = await as(developer).post('/api/products').send({ name: 'Produto Teste' });
         expect(res.status).toBe(201);
-        expect(res.body.role).toBe('project_manager');
+        expect(res.body.role).toBe('product_manager');
         const me = await as(developer).get('/api/auth/me');
-        expect(me.body.products.some((p) => p.id === res.body.id && p.role === 'project_manager')).toBe(true);
+        expect(me.body.products.some((p) => p.id === res.body.id && p.role === 'product_manager')).toBe(true);
+    });
+
+    it('quem cria o produto convida o Project Manager', async () => {
+        const created = await as(developer).post('/api/products').send({ name: 'Produto com equipa' });
+        const res = await as(developer).post(`/api/products/${created.body.id}/members`)
+            .send({ email: 'tiago.ferreira@exemplo.pt', role: 'project_manager' });
+        expect(res.status).toBe(201);
+        expect(res.body.role).toBe('project_manager');
     });
 
     it('o produto precisa de nome', async () => {
@@ -64,8 +72,12 @@ describe('Espaço de trabalho: produtos, equipas e milestones', () => {
     ])('um %s vê mas não configura o espaço de trabalho', async (_, token) => {
         expect((await as(token()).get('/api/products/1/teams')).status).toBe(200);
         expect((await as(token()).post('/api/products/1/teams').send({ name: 'X' })).status).toBe(403);
-        expect((await as(token()).post('/api/products/1/members').send({ email: users.otherCustomer, role: 'developer' })).status).toBe(403);
         expect((await as(token()).post('/api/products/1/milestones').send({ name: 'Y', dueDate: dayFromToday(5) })).status).toBe(403);
+    });
+
+    it('um developer não convida membros', async () => {
+        const res = await as(developer).post('/api/products/1/members').send({ email: users.otherCustomer, role: 'developer' });
+        expect(res.status).toBe(403);
     });
 
     it('um cliente não vê as milestones', async () => {

@@ -8,7 +8,6 @@ import { useDisclosure, useMediaQuery } from '@mantine/hooks'
 import { Spotlight, spotlight } from '@mantine/spotlight'
 import '@mantine/spotlight/styles.css'
 // A barra lateral lê diretamente dos dados de teste para não piscar entre páginas.
-import { backlog, myRequests, products, releases, triageRequests } from '../data/mockData.js'
 import { useApi } from '../data/useApi.js'
 import { api } from '../lib/api.js'
 import { getReadIds } from '../lib/readNotifications.js'
@@ -38,7 +37,7 @@ const createOptions = [
   { label: 'Release', icon: 'rocket_launch', to: '/roadmap?criar=release', needs: 'releases' },
   { label: 'Milestone', icon: 'flag', to: '/teams?criar=milestone', needs: 'milestones' },
   { label: 'Equipa', icon: 'group_add', to: '/teams?criar=equipa', needs: 'teams' },
-  { label: 'Convite', icon: 'person_add', to: '/teams?criar=convite', needs: 'teams' },
+  { label: 'Convite', icon: 'person_add', to: '/teams?criar=convite', needs: 'invite' },
 ]
 
 // Páginas que um produto novo ainda não tem
@@ -66,7 +65,7 @@ function CreateProductModal({ opened, onClose, onCreate }) {
     setLoading(true)
     try {
       await onCreate(form)
-      notifySuccess(`Produto "${form.name.trim()}" criado. És o Project Manager.`)
+      notifySuccess(`Produto "${form.name.trim()}" criado. És o Product Manager.`)
       setForm({ name: '', description: '' })
       onClose()
     } catch (e) {
@@ -80,7 +79,7 @@ function CreateProductModal({ opened, onClose, onCreate }) {
   return (
     <Modal opened={opened} onClose={onClose} title="Criar produto">
       <Stack>
-        <Text size="sm" c="dimmed">Ficas como Project Manager. A seguir convidas a equipa e partilhas o link com os clientes.</Text>
+        <Text size="sm" c="dimmed">Ficas como Product Manager. A seguir convidas a equipa e partilhas o link com os clientes.</Text>
         <TextInput label="Nome do produto" withAsterisk placeholder="Ex.: Atlas CRM" value={form.name} error={error} data-autofocus
           onChange={(e) => { setForm({ ...form, name: e.currentTarget.value }); setError(null) }} />
         <Textarea label="Descrição" autosize minRows={2} placeholder="Para quem é e o que resolve" value={form.description}
@@ -161,35 +160,19 @@ function CreateMenu({ product, base, customerProducts }) {
   )
 }
 
-// Pesquisa global (Ctrl+K): páginas, funcionalidades, pedidos e releases
+// Pesquisa global (Ctrl+K): por agora só as páginas (funcionalidades, pedidos e releases ainda não vêm da API)
 function useSpotlightActions(product, navigate) {
-  const p = product ?? products[0]
-  const base = `/p/${p.id}`
+  const base = product ? `/p/${product.id}` : ''
   const go = (to) => () => navigate(to)
   return [
     {
-      group: product ? `Páginas de ${p.name}` : 'Páginas',
-      actions: (product ? productNav.filter((n) => !n.needs || can(p.role, n.needs)) : []).map((n) => ({
+      group: product ? `Páginas de ${product.name}` : 'Páginas',
+      actions: (product ? productNav.filter((n) => !n.needs || can(product.role, n.needs)) : []).map((n) => ({
         id: `page-${n.label}`, label: n.label, leftSection: <Icon name={n.icon} size={20} />, onClick: go(base + n.to),
       })).concat([
         { id: 'me', label: 'Os meus pedidos', leftSection: <Icon name="assignment" size={20} />, onClick: go('/me') },
         { id: 'account', label: 'Conta e preferências', leftSection: <Icon name="manage_accounts" size={20} />, onClick: go('/account') },
       ]),
-    },
-    {
-      group: 'Funcionalidades',
-      actions: backlog.map((f) => ({ id: f.id, label: f.title, description: `${f.id} · ${p.name}`, leftSection: <Icon name="task_alt" size={20} />, onClick: go(`${base}/features/${f.id}`) })),
-    },
-    {
-      group: 'Pedidos',
-      actions: [
-        ...myRequests.map((r) => ({ id: r.id, label: r.title, description: `${r.id} · o meu pedido para ${r.productName}`, leftSection: <Icon name="assignment" size={20} />, onClick: go(`/me/requests/${r.id}`) })),
-        ...(can(p.role, 'triage') ? triageRequests : []).map((r) => ({ id: r.id, label: r.title, description: `${r.id} · ${r.company}`, leftSection: <Icon name="inbox" size={20} />, onClick: go(`${base}/requests?filtro=todos`) })),
-      ],
-    },
-    {
-      group: 'Releases',
-      actions: releases.map((r) => ({ id: `rel-${r.id}`, label: `Release ${r.name}`, description: r.objective, leftSection: <Icon name="rocket_launch" size={20} />, onClick: go(`${base}/roadmap`) })),
     },
   ]
 }
@@ -239,7 +222,7 @@ export function AppLayout() {
     return path === base ? location.pathname === base : location.pathname.startsWith(path)
   }
 
-  // cria o produto na API, quem o cria fica como Project Manager e segue para as equipas
+  // cria o produto na API, quem o cria fica como Product Manager e segue para as equipas
   async function createProduct(form) {
     const newProduct = await api('/products', { method: 'POST', body: form })
     setCreated([...created, { ...newProduct, isNew: true }])

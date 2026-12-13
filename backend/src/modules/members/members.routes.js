@@ -13,9 +13,10 @@ membersRouter.get('/products/:productId/members',
     controller.list
 );
 
+// o Product Manager também convida, para poder trazer o Project Manager para um produto novo
 membersRouter.post('/products/:productId/members',
     requireAuth,
-    requireRole('project_manager'),
+    requireRole('product_manager', 'project_manager'),
     controller.invite
 );
 

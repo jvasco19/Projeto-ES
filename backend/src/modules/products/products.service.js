@@ -10,7 +10,7 @@ function newLinkToken(name) {
     return `${prefix}-${code}`;
 }
 
-// quem cria o produto fica como Project Manager
+// quem cria o produto fica como Product Manager
 export async function create(userId, data = {}) {
     const name = typeof data.name === 'string' ? data.name.trim() : '';
     if (!name) throw new HttpError(400, 'Dá um nome ao produto', 'name');

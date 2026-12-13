@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom'
 import { Anchor, Badge, Button, Divider, Group, Modal, NumberInput, Select, Stack, Text } from '@mantine/core'
 import { notifyError, notifySuccess } from '../lib/feedback.jsx'
 import { can, featureFlow, featureStatus, fibonacci } from '../lib/labels.js'
-import { MemberPicker } from './MemberPicker.jsx'
 
 function Row({ label, children }) {
   return (
@@ -68,10 +67,10 @@ function TeamSelect({ feature, teams, onTeamChange }) {
   )
 }
 
-export function FeatureProperties({ feature, role, base, teams, onChange, onStatusChange, onTeamChange }) {
-  function set(changes, message) {
-    onChange({ ...feature, ...changes })
-    notifySuccess(message)
+export function FeatureProperties({ feature, role, base, teams, onStatusChange, onTeamChange }) {
+  // estes campos ainda não estão ligados à API
+  function set() {
+    notifyError('Este campo ainda não está ligado à API.', 'Nada foi guardado')
   }
 
   const statusIndex = featureFlow.indexOf(feature.status)
@@ -94,20 +93,7 @@ export function FeatureProperties({ feature, role, base, teams, onChange, onStat
         )}
       </Row>
       <Row label="Responsável">
-        {feature.assigneeName !== undefined ? (
-          <Text size="sm" c={feature.assigneeName ? undefined : 'dimmed'}>{feature.assigneeName ?? 'Sem responsável'}</Text>
-        ) : (
-          <div style={{ width: 180 }}>
-            <MemberPicker
-              variant="field"
-              value={feature.assignee}
-              team={feature.team}
-              canAssignOthers={can(role, 'assign')}
-              canSelfAssign={can(role, 'selfAssign')}
-              onChange={(id) => set({ assignee: id }, id ? 'Responsável atualizado.' : 'Funcionalidade sem responsável.')}
-            />
-          </div>
-        )}
+        <Text size="sm" c={feature.assigneeName ? undefined : 'dimmed'}>{feature.assigneeName ?? 'Sem responsável'}</Text>
       </Row>
       <Row label="Equipa">
         {teams && onTeamChange && can(role, 'assignTeam') ? (

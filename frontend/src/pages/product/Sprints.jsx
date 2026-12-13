@@ -12,7 +12,6 @@ import {
 import { Icon } from '../../components/Icon.jsx'
 import { FeatureProperties } from '../../components/FeatureProperties.jsx'
 import { Empty, PageHeader, PageLoader } from '../../components/ui.jsx'
-import { useData } from '../../data/useData.js'
 import { useApi } from '../../data/useApi.js'
 import { api } from '../../lib/api.js'
 import { getUser } from '../../lib/auth.js'
@@ -270,7 +269,6 @@ function Summary({ sprint, summary, base }) {
 
 export default function Sprints() {
   const { role, base, product, productId } = useProduct()
-  const { data, loading } = useData((s) => ({ summary: s.sprintSummary }))
   const sprintsApi = useApi(`/products/${productId}/sprints`)
 
   const boardApi = useApi(`/products/${productId}/board`)
@@ -279,7 +277,7 @@ export default function Sprints() {
   const [items, setItems] = useState(null)
   const [quick, setQuick] = useState(null)
 
-  if (loading || boardApi.loading || sprintsApi.loading) return <PageLoader rows={1} />
+  if (boardApi.loading || sprintsApi.loading) return <PageLoader rows={1} />
 
   const isNew = product?.isNew
   const apiError = boardApi.error ?? sprintsApi.error
@@ -351,7 +349,7 @@ export default function Sprints() {
         <Planning key={sprint.id} sprint={sprint} productId={productId} canPlan={can(role, 'sprintPlan')}
           onCommittedChange={(committed) => setSprints(list.map((s) => (s.id === sprint.id ? { ...s, committed } : s)))} />
       )}
-      {sprint.state === 'concluido' && <Summary sprint={sprint} summary={data.summary} base={base} />}
+      {sprint.state === 'concluido' && <Summary sprint={sprint} summary={{ delivered: [], carriedOver: [] }} base={base} />}
 
       <Drawer opened={!!quick} onClose={() => setQuick(null)} position="right" size="md"
         title={quick && <Text size="xs" c="dimmed" ff="monospace">{quick.id}</Text>}>

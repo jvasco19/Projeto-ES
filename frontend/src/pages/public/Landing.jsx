@@ -3,7 +3,17 @@ import { AreaChart } from '@mantine/charts'
 import { Avatar, Box, Button, Card, Container, Grid, Group, SimpleGrid, Stack, Text, Title } from '@mantine/core'
 import { Icon } from '../../components/Icon.jsx'
 import { Logo, StatusBadge } from '../../components/ui.jsx'
-import { backlog, metrics } from '../../data/mockData.js'
+
+// Exemplo ilustrativo da página inicial (não são dados da aplicação)
+const demoBurndown = [
+  { dia: 1, real: 40, ideal: 40 }, { dia: 2, real: 37, ideal: 36 }, { dia: 3, real: 35, ideal: 32 },
+  { dia: 4, real: 30, ideal: 28 }, { dia: 5, real: 27, ideal: 24 }, { dia: 6, real: 22, ideal: 20 },
+]
+const demoBacklog = [
+  { id: 'F-1', title: 'Exportação de relatórios para Excel', status: 'in_progress' },
+  { id: 'F-2', title: 'Notificações por email', status: 'in_review' },
+  { id: 'F-3', title: 'Pesquisa global', status: 'done' },
+]
 
 // Percurso de um pedido real, mostrado na pré-visualização do produto.
 const journey = [
@@ -55,7 +65,7 @@ function ProductPreview() {
               </Group>
               <AreaChart
                 h={120}
-                data={metrics.burndown}
+                data={demoBurndown}
                 dataKey="dia"
                 series={[{ name: 'real', label: 'Real', color: 'stream.6' }, { name: 'ideal', label: 'Ideal', color: 'gray.5' }]}
                 curveType="monotone"
@@ -68,7 +78,7 @@ function ProductPreview() {
               />
             </Card>
             <Card padding={0}>
-              {backlog.slice(0, 3).map((f, i) => (
+              {demoBacklog.map((f, i) => (
                 <Group key={f.id} justify="space-between" px="md" py={10} wrap="nowrap"
                   style={{ borderTop: i ? '1px solid var(--ws-border)' : 0 }}>
                   <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -208,9 +208,7 @@ export default function Backlog() {
             </Empty>
           ) : (
             <Empty icon="format_list_numbered" title="O Product Backlog está vazio"
-              description="O backlog é criado pelo Product Manager (Product Owner). Convida um para a equipa.">
-              {can(role, 'teams') && <Button component={Link} to={`${base}/teams?criar=convite`} leftSection={<Icon name="person_add" size={18} />}>Convidar Product Manager</Button>}
-            </Empty>
+              description="O backlog é criado pelo Product Manager (Product Owner)." />
           )
         ) : visible.length === 0 ? (
           <Empty icon="filter_alt_off" title="Nenhuma funcionalidade com estes filtros" />

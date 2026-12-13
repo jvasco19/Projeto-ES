@@ -9,7 +9,6 @@ import { useDisclosure } from '@mantine/hooks'
 import { Icon } from '../../components/Icon.jsx'
 import { FeatureProperties } from '../../components/FeatureProperties.jsx'
 import { Empty, PageLoader, StatusBadge } from '../../components/ui.jsx'
-import { useData } from '../../data/useData.js'
 import { useApi } from '../../data/useApi.js'
 import { api } from '../../lib/api.js'
 import { formatDate, formatDateTime } from '../../lib/format.js'
@@ -670,7 +669,6 @@ export default function FeatureDetail() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const { role, base, productId } = useProduct()
-  const { data, loading } = useData((s) => ({ detail: s.featureDetail }))
   const featureApi = useApi(`/products/${productId}/features/${featureId}`)
 
   const storyPath = `/products/${productId}/features/${featureId}/story`
@@ -687,7 +685,7 @@ export default function FeatureDetail() {
   const [archiveOpened, archiveModal] = useDisclosure(false)
   const [runArchive, archiving] = useAction()
 
-  if (loading || featureApi.loading || storyApi.loading || commentsApi.loading) return <PageLoader rows={2} />
+  if (featureApi.loading || storyApi.loading || commentsApi.loading) return <PageLoader rows={2} />
 
   if (featureApi.error) {
     return (
@@ -701,7 +699,6 @@ export default function FeatureDetail() {
 
   const f = updated ?? featureApi.data
   const feature = {
-    ...data.detail,
     id: f.id,
     title: f.title,
     description: f.description ?? 'Sem descrição.',
