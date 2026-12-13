@@ -51,7 +51,7 @@ export const releaseStatus = {
 // Permissões por papel, de acordo com as user stories e com os papéis Scrum.
 const permissions = {
   // Product Owner
-  product_manager: ['invite', 'triage', 'backlog', 'priority', 'story', 'sprintPlan', 'decision', 'estimate', 'editFeature'],
+  product_manager: ['invite', 'settings', 'triage', 'backlog', 'priority', 'story', 'sprintPlan', 'decision', 'estimate', 'editFeature'],
   // Scrum Master
   project_manager: ['invite', 'releases', 'teams', 'milestones', 'settings', 'assignTeam', 'assign', 'sprints', 'dependencies'],
   // Equipa de desenvolvimento (atribui-se a si própria)

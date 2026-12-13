@@ -186,6 +186,8 @@ export function AppLayout() {
   const isMobile = useMediaQuery('(max-width: 48em)')
   // Produtos criados nesta sessão (ainda sem backend)
   const [created, setCreated] = useState([])
+  // Nomes mudados nas definições, para a barra lateral não esperar por um novo login
+  const [edited, setEdited] = useState({})
   // Utilizador e produtos reais, vindos da API
   const me = useApi('/auth/me')
   const myProducts = me.data?.products ?? []
@@ -204,7 +206,7 @@ export function AppLayout() {
   }, [])
 
   const match = matchPath('/p/:productId/*', location.pathname)
-  const allProducts = [...teamProducts, ...created]
+  const allProducts = [...teamProducts, ...created].map((p) => ({ ...p, ...edited[p.id] }))
   const product = allProducts.find((p) => String(p.id) === match?.params.productId)
   const spotlightActions = useSpotlightActions(product, navigate)
 
@@ -220,6 +222,10 @@ export function AppLayout() {
 
   function isActive(path) {
     return path === base ? location.pathname === base : location.pathname.startsWith(path)
+  }
+
+  function updateProduct(id, changes) {
+    setEdited({ ...edited, [id]: { ...edited[id], ...changes } })
   }
 
   // cria o produto na API, quem o cria fica como Product Manager e segue para as equipas
@@ -346,7 +352,7 @@ export function AppLayout() {
             </Center>
           ) : (
             <ErrorBoundary key={location.pathname}>
-              <Outlet context={{ allProducts }} />
+              <Outlet context={{ allProducts, updateProduct }} />
             </ErrorBoundary>
           )}
         </div>

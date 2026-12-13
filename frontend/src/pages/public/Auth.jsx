@@ -5,6 +5,7 @@ import { Icon } from '../../components/Icon.jsx'
 import { Logo } from '../../components/ui.jsx'
 import { saveSession } from '../../lib/auth.js'
 import { api } from '../../lib/api.js'
+import { useApi } from '../../data/useApi.js'
 const emailPattern = /^\S+@\S+\.\S+$/
 
 function AuthFrame({ title, description, children, footer }) {
@@ -25,17 +26,20 @@ function AuthFrame({ title, description, children, footer }) {
   )
 }
 
-// Quando o utilizador chega pelo link de um produto, mostra para onde vai o pedido.
-function LinkContext({ next }) {
-  const id = next?.match(/^\/me\/new\/([^/]+)/)?.[1]
-  // ainda não existe endpoint para ler o nome do produto
-  if (!id) return null
-  const product = { name: `o produto ${id}` }
+// Quando o utilizador chega pelo link de um produto, mostra que produto vai seguir.
+function LinkProduct({ token }) {
+  const productApi = useApi(`/links/${encodeURIComponent(token)}`)
+  if (!productApi.data) return null
   return (
-    <Alert variant="light" icon={<Icon name="link" />} title={`Pedido para ${product.name}`}>
-      Inicia sessão ou cria conta para enviares o teu pedido e acompanhares o estado.
+    <Alert variant="light" icon={<Icon name="link" />} title={`Seguir ${productApi.data.name}`}>
+      Inicia sessão ou cria conta para seguires o produto e enviares pedidos à equipa.
     </Alert>
   )
+}
+
+function LinkContext({ next }) {
+  if (!next?.startsWith('/r/')) return null
+  return <LinkProduct token={next.slice(3)} />
 }
 
 function useAuthSubmit(path) {

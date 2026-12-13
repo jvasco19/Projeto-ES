@@ -2032,6 +2032,131 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /products/{productId}:
+    get:
+      tags: [Produtos]
+      summary: Devolve os dados do produto para a página de definições
+      description: Inclui o link para os clientes e quantos clientes seguem o produto.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      responses:
+        '200':
+          description: Dados do produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotTeamMember'
+        '404':
+          $ref: '#/components/responses/ProductNotFound'
+    patch:
+      tags: [Produtos]
+      summary: Muda o nome ou a descrição do produto
+      description: >
+        Só para o Product Manager e o Project Manager. Os campos que não forem enviados
+        mantêm o valor atual. Uma descrição vazia fica sem descrição.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProductInput'
+      responses:
+        '200':
+          description: Produto atualizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductSettings'
+        '400':
+          description: Nome vazio ou demasiado longo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Dá um nome ao produto
+                field: name
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotProductManagers'
+        '404':
+          $ref: '#/components/responses/ProductNotFound'
+
+  /products/{productId}/link:
+    post:
+      tags: [Produtos]
+      summary: Gera um link novo para os clientes
+      description: >
+        Só para o Product Manager e o Project Manager. O link antigo deixa de funcionar.
+        Os clientes que já seguem o produto continuam a segui-lo.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      responses:
+        '200':
+          description: Produto com o link novo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotProductManagers'
+        '404':
+          $ref: '#/components/responses/ProductNotFound'
+
+  /links/{linkToken}:
+    get:
+      tags: [Produtos]
+      summary: Mostra o produto de um link partilhado com os clientes
+      description: Não precisa de sessão, para quem abre o link ver o produto antes de entrar.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/LinkToken'
+      responses:
+        '200':
+          description: Produto do link
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LinkProduct'
+        '404':
+          $ref: '#/components/responses/InvalidLink'
+
+  /links/{linkToken}/follow:
+    post:
+      tags: [Produtos]
+      summary: Começa a seguir o produto do link
+      description: >
+        Quem ainda não é membro fica como cliente do produto e passa a poder enviar pedidos.
+        Quem já é membro mantém o papel que tem.
+      parameters:
+        - $ref: '#/components/parameters/LinkToken'
+      responses:
+        '200':
+          description: Já era membro do produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FollowedProduct'
+        '201':
+          description: Passou a seguir o produto como cliente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FollowedProduct'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/InvalidLink'
+
   /products/{productId}/milestones:
     get:
       tags: [Equipas]
@@ -2648,6 +2773,14 @@ components:
         type: integer
       example: 1
 
+    LinkToken:
+      name: linkToken
+      in: path
+      required: true
+      schema:
+        type: string
+      example: atl-7Q2KX9
+
     TeamId:
       name: teamId
       in: path
@@ -2709,6 +2842,26 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+    InvalidLink:
+      description: Não existe nenhum produto com este link
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Este link já não é válido
+            field: null
+
+    NotProductManagers:
+      description: O utilizador não é Product Manager nem Project Manager deste produto
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Nao tens permissao para esta acao
+            field: null
+
     ProductNotFound:
       description: O produto não existe ou o utilizador não é membro
       content:
@@ -3939,6 +4092,67 @@ components:
         role:
           type: string
           enum: [product_manager]
+
+    UpdateProductInput:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 80
+          example: Atlas CRM
+        description:
+          type: string
+          nullable: true
+          example: CRM para equipas comerciais de PME.
+
+    ProductSettings:
+      type: object
+      properties:
+        id:
+          type: string
+          example: '1'
+        name:
+          type: string
+          example: Atlas CRM
+        description:
+          type: string
+          nullable: true
+        color:
+          type: string
+          example: stream
+        linkToken:
+          type: string
+          description: Código do link que a equipa partilha com os clientes (/r/{linkToken})
+          example: atl-7Q2KX9
+        customers:
+          type: integer
+          description: Quantos clientes seguem o produto
+          example: 4
+
+    LinkProduct:
+      type: object
+      properties:
+        id:
+          type: string
+          example: '1'
+        name:
+          type: string
+          example: Atlas CRM
+        description:
+          type: string
+          nullable: true
+        color:
+          type: string
+          example: stream
+
+    FollowedProduct:
+      allOf:
+        - $ref: '#/components/schemas/LinkProduct'
+        - type: object
+          properties:
+            role:
+              type: string
+              enum: [customer, product_manager, project_manager, developer]
 
     MilestoneInput:
       type: object
