@@ -1,4 +1,5 @@
 import { HttpError } from '../../utils/HttpError.js';
+import * as ai from '../../ai/index.js';
 import * as repo from './features.repository.js';
 
 const FLOW = ['todo', 'in_progress', 'in_review', 'done'];
@@ -180,5 +181,37 @@ export async function changePosition(productId, rawFeatureId, data = {}) {
     const index = Math.min(position, ids.length) - 1;
     order.splice(index, 0, feature.id);
     await repo.saveBacklogOrder(order);
+    return repo.findBacklog(productId);
+}
+
+export async function suggestion(productId) {
+    const backlog = await repo.findBacklog(productId);
+    const features = backlog
+        .filter((f) => f.status !== 'done' && f.impact !== null && f.effort !== null)
+        .map((f) => ({ id: String(f.id), title: f.title, impact: f.impact, effort: f.effort }));
+    if (features.length < 2) {
+        throw new HttpError(400, 'Não há dados suficientes para sugerir uma ordem. Define o impacto e o esforço de pelo menos duas funcionalidades por concluir.');
+    }
+
+    const answer = await ai.suggestPriorities(features);
+    const order = Array.isArray(answer?.order) ? answer.order : [];
+    const ids = order.map((item) => String(item.id));
+    const valid = order.length === features.length
+        && features.every((f) => ids.includes(f.id))
+        && order.every((item) => typeof item.reason === 'string' && item.reason.trim() !== '');
+    if (!valid) throw new HttpError(503, 'A IA devolveu uma sugestão inválida. Tenta novamente.');
+
+    return order.map((item) => ({ ...features.find((f) => f.id === String(item.id)), reason: item.reason.trim() }));
+}
+
+export async function acceptOrder(productId, data = {}) {
+    const ids = Array.isArray(data.ids) ? data.ids.map(String) : [];
+    const current = (await repo.findBacklogIds(productId)).map(String);
+    const valid = ids.length > 0
+        && new Set(ids).size === ids.length
+        && ids.every((id) => current.includes(id));
+    if (!valid) throw new HttpError(400, 'A ordem tem de ter funcionalidades deste backlog, sem repetir', 'ids');
+
+    await repo.saveBacklogOrder([...ids, ...current.filter((id) => !ids.includes(id))]);
     return repo.findBacklog(productId);
 }

@@ -1137,6 +1137,95 @@ paths:
         '404':
           $ref: '#/components/responses/FeatureNotFound'
 
+  /products/{productId}/backlog/suggestion:
+    post:
+      tags: [Funcionalidades]
+      summary: Pede à IA uma ordem sugerida para o backlog
+      description: >
+        Só para o Product Manager. Envia à IA as funcionalidades por concluir que têm
+        impacto e esforço e devolve-as pela ordem sugerida, com a explicação de cada posição.
+        Não altera o backlog: a ordem só é gravada se for aceite com
+        PUT /products/{productId}/backlog/order. Com menos de duas funcionalidades com
+        impacto e esforço, avisa que não há dados suficientes sem chamar a IA.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      responses:
+        '200':
+          description: Funcionalidades pela ordem sugerida, da mais prioritária para a menos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SuggestedFeature'
+        '400':
+          description: Não há dados suficientes para sugerir uma ordem
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Não há dados suficientes para sugerir uma ordem. Define o impacto e o esforço de pelo menos duas funcionalidades por concluir.
+                field: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotProductManager'
+        '404':
+          $ref: '#/components/responses/ProductNotFound'
+        '503':
+          $ref: '#/components/responses/AiUnavailable'
+
+  /products/{productId}/backlog/order:
+    put:
+      tags: [Funcionalidades]
+      summary: Aceita a ordem sugerida para o backlog
+      description: >
+        Só para o Product Manager. Recebe os ids pela ordem sugerida e grava essa ordem no
+        backlog. As funcionalidades que não estão na lista ficam no fim, pela ordem que já
+        tinham. Devolve o backlog já reordenado.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  description: Ids das funcionalidades pela ordem sugerida
+                  items:
+                    type: string
+            example:
+              ids: ['2', '5', '3', '13', '9', '4', '10', '14', '6']
+      responses:
+        '200':
+          description: Backlog reordenado
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BacklogItem'
+        '400':
+          description: Lista vazia, com ids repetidos ou com funcionalidades de outro produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: A ordem tem de ter funcionalidades deste backlog, sem repetir
+                field: ids
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotProductManager'
+        '404':
+          $ref: '#/components/responses/ProductNotFound'
+
   /products/{productId}/features/{featureId}/story:
     get:
       tags: [User Stories]
@@ -3808,6 +3897,26 @@ components:
           description: Nova posição no backlog, a começar em 1
       example:
         position: 1
+
+    SuggestedFeature:
+      type: object
+      properties:
+        id:
+          type: string
+          example: '2'
+        title:
+          type: string
+          example: Painel de previsão de vendas
+        impact:
+          type: integer
+          example: 9
+        effort:
+          type: integer
+          example: 7
+        reason:
+          type: string
+          description: Explicação da IA para a posição desta funcionalidade
+          example: Tem o maior impacto do backlog e um esforço moderado.
 
     StoryInput:
       type: object
