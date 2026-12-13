@@ -2,10 +2,11 @@ import { Router } from 'express';
 import * as controller from './comments.controller.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { requireRole } from '../../middleware/requireRole.js';
+import { TEAM_ROLES } from '../../utils/constants.js';
 
 export const commentsRouter = Router();
 
-const team = [requireAuth, requireRole('product_manager', 'project_manager', 'developer')];
+const team = [requireAuth, requireRole(...TEAM_ROLES)];
 const productManager = [requireAuth, requireRole('product_manager')];
 const path = '/products/:productId/features/:featureId/comments';
 

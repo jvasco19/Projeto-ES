@@ -8,20 +8,11 @@ import { Empty, PageLoader, StatusBadge } from '../../components/ui.jsx'
 import { useApi } from '../../data/useApi.js'
 import { api } from '../../lib/api.js'
 import { notifyError, notifyInfo, notifySuccess } from '../../lib/feedback.jsx'
+import { requestCategories as categories } from '../../lib/labels.js'
 
 const allowedTypes = ['image/png', 'image/jpeg', 'application/pdf', 'text/plain',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document']
 const maxSize = 5 * 1024 * 1024
-
-// Valores do enum request_category (API) e o texto mostrado no ecrã.
-const categories = [
-  { value: 'reports', label: 'Relatórios' },
-  { value: 'integrations', label: 'Integrações' },
-  { value: 'notifications', label: 'Notificações' },
-  { value: 'usability', label: 'Usabilidade' },
-  { value: 'performance', label: 'Desempenho' },
-  { value: 'security', label: 'Segurança' },
-]
 
 // Passo 1: pesquisar pedidos existentes e votar
 function SearchStep({ requests, onVote, onCreate }) {

@@ -12,7 +12,7 @@ import { Empty, PageLoader, StatusBadge } from '../../components/ui.jsx'
 import { useData } from '../../data/useData.js'
 import { useApi } from '../../data/useApi.js'
 import { api } from '../../lib/api.js'
-import { formatDate, formatDateTime } from '../../lib/format.js'
+import { formatDate, formatDateTime, initials } from '../../lib/format.js'
 import { notifyError, notifySuccess, useAction } from '../../lib/feedback.jsx'
 import { can, featureStatus } from '../../lib/labels.js'
 import { useProduct } from '../../lib/useProduct.js'
@@ -412,10 +412,6 @@ function Dependencies({ productId, featureId, base, canEdit }) {
       </SimpleGrid>
     </Stack>
   )
-}
-
-function initials(name = '') {
-  return name.split(' ').filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
 }
 
 function Composer({ placeholder, submitLabel, published = 'Comentário publicado.', onSubmit, onCancel, compact }) {

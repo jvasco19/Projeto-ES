@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Button, Card, Group, SegmentedControl, Stack, Text, TextInput, UnstyledButton } from '@mantine/core'
 import { Icon } from '../../components/Icon.jsx'
-import { Empty, PageHeader, PageLoader, StatusBadge } from '../../components/ui.jsx'
+import { Empty, PageHeader, PageLoader, ProductUnavailable, StatusBadge } from '../../components/ui.jsx'
 import { useApi } from '../../data/useApi.js'
 import { api } from '../../lib/api.js'
 import { notifyError, notifySuccess } from '../../lib/feedback.jsx'
@@ -51,13 +51,7 @@ export default function PublicRequests() {
   // Só os produtos onde o utilizador é cliente. Os ids da API são texto, tal como o do URL.
   const product = me.data?.products.find((p) => p.id === productId && p.role === 'customer')
   if (!product || publicRequests.error) {
-    return (
-      <Card>
-        <Empty icon="apps" title="Este produto não existe ou já não está disponível" description="Abre o link que a equipa do produto te enviou.">
-          <Button component={Link} to="/me" variant="light">Ver os meus pedidos</Button>
-        </Empty>
-      </Card>
-    )
+    return <ProductUnavailable />
   }
 
   const list = items ?? publicRequests.data

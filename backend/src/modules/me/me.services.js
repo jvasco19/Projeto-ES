@@ -106,29 +106,9 @@ export async function listMyNotifications(userID) {
         link: `/p/${row.productId}/requests?pedido=${row.id}`,
     }));
 
-    const mentionNotifications = mentions.map((row) => ({
-        id: `mention-${row.id}`,
-        type: 'mention',
-        productId: row.productId,
-        featureId: row.featureId,
-        featureTitle: row.featureTitle,
-        authorName: row.authorName,
-        body: row.body,
-        createdAt: row.createdAt,
-        link: `/p/${row.productId}/features/${row.featureId}?tab=talk`,
-    }));
+    const mentionNotifications = mentions.map(commentNotification('mention'));
 
-    const replyNotifications = replies.map((row) => ({
-        id: `reply-${row.id}`,
-        type: 'reply',
-        productId: row.productId,
-        featureId: row.featureId,
-        featureTitle: row.featureTitle,
-        authorName: row.authorName,
-        body: row.body,
-        createdAt: row.createdAt,
-        link: `/p/${row.productId}/features/${row.featureId}?tab=talk`,
-    }));
+    const replyNotifications = replies.map(commentNotification('reply'));
 
     return [
         ...riskNotifications,
@@ -138,6 +118,21 @@ export async function listMyNotifications(userID) {
         ...mentionNotifications,
         ...replyNotifications,
     ].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+}
+
+// menção ou resposta num comentário da discussão de uma funcionalidade
+function commentNotification(type) {
+    return (row) => ({
+        id: `${type}-${row.id}`,
+        type,
+        productId: row.productId,
+        featureId: row.featureId,
+        featureTitle: row.featureTitle,
+        authorName: row.authorName,
+        body: row.body,
+        createdAt: row.createdAt,
+        link: `/p/${row.productId}/features/${row.featureId}?tab=talk`,
+    });
 }
 
 async function listRiskAlerts(userID) {

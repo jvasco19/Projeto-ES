@@ -1,14 +1,9 @@
 import { HttpError } from '../../utils/HttpError.js';
+import { parseId } from '../../utils/parseId.js';
 import * as repo from './stories.repository.js';
 
 const APPROVED = ['approved', 'planned', 'delivered'];
 const STORY_FIELDS = { role: 'o papel', goal: 'o objetivo', benefit: 'o benefício' };
-
-function parseId(value, field) {
-    const id = Number(value);
-    if (!Number.isSafeInteger(id) || id <= 0) throw new HttpError(400, 'Id inválido', field);
-    return id;
-}
 
 function requiredText(value, field, label) {
     const text = typeof value === 'string' ? value.trim() : '';

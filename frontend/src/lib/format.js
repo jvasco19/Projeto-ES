@@ -18,3 +18,8 @@ export function formatDateTime(value) {
 export function formatRange(start, end) {
   return `${formatDate(start, false)} - ${formatDate(end)}`
 }
+
+// Iniciais a partir do nome (a API não as devolve)
+export function initials(name = '') {
+  return name.split(' ').filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
+}

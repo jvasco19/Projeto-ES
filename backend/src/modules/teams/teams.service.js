@@ -1,13 +1,6 @@
 import { HttpError } from '../../utils/HttpError.js';
+import { parseId } from '../../utils/parseId.js';
 import * as repo from './teams.repository.js';
-
-function parseId(value, field) {
-    const id = Number(value);
-    if (!Number.isSafeInteger(id) || id <= 0) {
-        throw new HttpError(400, 'Id inválido', field);
-    }
-    return id;
-}
 
 function parseName(value) {
     const name = typeof value === 'string' ? value.trim() : '';

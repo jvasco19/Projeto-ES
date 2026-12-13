@@ -11,7 +11,7 @@ import { useApi } from '../../data/useApi.js'
 import { api, openAttachment } from '../../lib/api.js'
 import { notifyError, notifySuccess } from '../../lib/feedback.jsx'
 import { formatDate } from '../../lib/format.js'
-import { can } from '../../lib/labels.js'
+import { can, requestCategories as categories } from '../../lib/labels.js'
 import { useProduct } from '../../lib/useProduct.js'
 
 const filters = {
@@ -20,16 +20,6 @@ const filters = {
   rejeitados: (r) => r.status === 'rejected',
   todos: () => true,
 }
-
-// Valores do enum request_category (API) e o texto mostrado no ecrã.
-const categories = [
-  { value: 'reports', label: 'Relatórios' },
-  { value: 'integrations', label: 'Integrações' },
-  { value: 'notifications', label: 'Notificações' },
-  { value: 'usability', label: 'Usabilidade' },
-  { value: 'performance', label: 'Desempenho' },
-  { value: 'security', label: 'Segurança' },
-]
 
 const STATE_LIMIT_DAYS = 7
 

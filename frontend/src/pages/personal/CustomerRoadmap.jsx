@@ -1,7 +1,7 @@
-import { Link, useParams } from 'react-router-dom'
-import { Button, Card, Group, SimpleGrid, Stack, Text } from '@mantine/core'
+import { useParams } from 'react-router-dom'
+import { Card, Group, SimpleGrid, Stack, Text } from '@mantine/core'
 import { Icon } from '../../components/Icon.jsx'
-import { Empty, PageHeader, PageLoader } from '../../components/ui.jsx'
+import { Empty, PageHeader, PageLoader, ProductUnavailable } from '../../components/ui.jsx'
 import { useApi } from '../../data/useApi.js'
 
 const columns = [
@@ -21,13 +21,7 @@ export default function CustomerRoadmap() {
 
   const product = me.data?.products.find((p) => p.id === productId && p.role === 'customer')
   if (!product || roadmap.error) {
-    return (
-      <Card>
-        <Empty icon="apps" title="Este produto não existe ou já não está disponível" description="Abre o link que a equipa do produto te enviou.">
-          <Button component={Link} to="/me" variant="light">Ver os meus pedidos</Button>
-        </Empty>
-      </Card>
-    )
+    return <ProductUnavailable />
   }
 
   const isEmpty = columns.every((col) => roadmap.data[col.key].length === 0)

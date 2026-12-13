@@ -1,16 +1,9 @@
 import { HttpError } from '../../utils/HttpError.js';
+import { parseId } from '../../utils/parseId.js';
 import * as repo from './features.repository.js';
 
 const FLOW = ['todo', 'in_progress', 'in_review', 'done'];
 const LABELS = { todo: 'Por fazer', in_progress: 'Em curso', in_review: 'Em revisão', done: 'Concluído' };
-
-function parseId(value, field) {
-    const id = Number(value);
-    if (!Number.isSafeInteger(id) || id <= 0) {
-        throw new HttpError(400, 'Id inválido', field);
-    }
-    return id;
-}
 
 function allowedStatuses(status) {
     const index = FLOW.indexOf(status);

@@ -1,19 +1,4 @@
-import { pool, query } from '../../db/pool.js';
-
-async function transaction(work) {
-    const client = await pool.connect();
-    try {
-        await client.query('BEGIN');
-        const result = await work(client);
-        await client.query('COMMIT');
-        return result;
-    } catch (err) {
-        await client.query('ROLLBACK');
-        throw err;
-    } finally {
-        client.release();
-    }
-}
+import { query, transaction } from '../../db/pool.js';
 
 // pedidos do produto com o autor e a data da ultima mudança de estado
 export async function findRequests(productId, requestId = null) {

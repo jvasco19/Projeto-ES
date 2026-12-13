@@ -9,17 +9,12 @@ import { Empty, PageHeader, PageLoader } from '../../components/ui.jsx'
 import { useApi } from '../../data/useApi.js'
 import { api } from '../../lib/api.js'
 import { getUser } from '../../lib/auth.js'
-import { formatDate } from '../../lib/format.js'
+import { formatDate, initials } from '../../lib/format.js'
 import { notifyError, notifySuccess } from '../../lib/feedback.jsx'
 import { can, roleLabels } from '../../lib/labels.js'
 import { useProduct } from '../../lib/useProduct.js'
 
 const roleOptions = Object.entries(roleLabels).map(([value, label]) => ({ value, label }))
-
-// Iniciais a partir do nome (a API não as devolve)
-function initials(name = '') {
-  return name.split(' ').filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
-}
 
 // Erro de um campo (400/404/409 com field) fica no formulário; os outros vão para uma notificação
 function showError(e, setFieldError) {

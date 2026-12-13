@@ -3,8 +3,7 @@ import * as repo from './requests.repository.js';
 import fs from 'node:fs/promises'
 import path from 'node:path';
 import { UPLOAD_DIR } from '../../middleware/uploadAttachment.js';
-
-const CATEGORIES = ['reports', 'integrations', 'notifications', 'usability', 'performance', 'security'];
+import { CATEGORIES } from '../../utils/constants.js';
 
 function optionalText(value){
     const text = typeof value === 'string' ? value.trim() : '';

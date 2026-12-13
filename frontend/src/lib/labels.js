@@ -27,6 +27,16 @@ export const requestStatus = {
   rejected: { label: 'Rejeitado', color: 'red', icon: 'cancel' },
 }
 
+// Valores do enum request_category (API) e o texto mostrado no ecrã.
+export const requestCategories = [
+  { value: 'reports', label: 'Relatórios' },
+  { value: 'integrations', label: 'Integrações' },
+  { value: 'notifications', label: 'Notificações' },
+  { value: 'usability', label: 'Usabilidade' },
+  { value: 'performance', label: 'Desempenho' },
+  { value: 'security', label: 'Segurança' },
+]
+
 export const featureStatus = {
   todo: { label: 'Por fazer', color: 'gray' },
   in_progress: { label: 'Em curso', color: 'stream' },

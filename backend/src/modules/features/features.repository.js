@@ -1,4 +1,4 @@
-import { pool, query } from '../../db/pool.js';
+import { pool, query, transaction } from '../../db/pool.js';
 
 export async function findBoard(productId) {
     const { rows } = await query(
@@ -125,9 +125,7 @@ export async function findTeamWithLoad(productId, teamId) {
 
 // muda a equipa e regista a mudança no histórico
 export async function changeTeam(featureId, team, fromTeamName, userId) {
-    const client = await pool.connect();
-    try {
-        await client.query('BEGIN');
+    return transaction(async (client) => {
         await client.query(
             'UPDATE features SET team_id = $1, assignee_id = NULL, updated_at = now() WHERE id = $2',
             [team ? team.id : null, featureId]
@@ -137,13 +135,7 @@ export async function changeTeam(featureId, team, fromTeamName, userId) {
              VALUES ($1, $2, $3, $4)`,
             [featureId, fromTeamName, team ? team.name : null, userId]
         );
-        await client.query('COMMIT');
-    } catch (err) {
-        await client.query('ROLLBACK');
-        throw err;
-    } finally {
-        client.release();
-    }
+    });
 }
 
 const BACKLOG_SELECT = `
@@ -195,9 +187,7 @@ async function writeOrder(client, ids) {
 }
 
 export async function insertFeature(productId, title, description, userId) {
-    const client = await pool.connect();
-    try {
-        await client.query('BEGIN');
+    return transaction(async (client) => {
         const { rows } = await client.query(
             `INSERT INTO features (product_id, title, description, backlog_position)
              VALUES ($1, $2, $3,
@@ -211,20 +201,12 @@ export async function insertFeature(productId, title, description, userId) {
              VALUES ($1, NULL, 'todo', $2)`,
             [featureId, userId]
         );
-        await client.query('COMMIT');
         return featureId;
-    } catch (err) {
-        await client.query('ROLLBACK');
-        throw err;
-    } finally {
-        client.release();
-    }
+    });
 }
 
 export async function updatePriority(productId, featureId, impact, effort) {
-    const client = await pool.connect();
-    try {
-        await client.query('BEGIN');
+    return transaction(async (client) => {
         await client.query(
             'UPDATE features SET impact = $1, effort = $2, updated_at = now() WHERE id = $3',
             [impact, effort, featureId]
@@ -236,25 +218,11 @@ export async function updatePriority(productId, featureId, impact, effort) {
             [productId]
         );
         await writeOrder(client, rows.map((row) => row.id));
-        await client.query('COMMIT');
-    } catch (err) {
-        await client.query('ROLLBACK');
-        throw err;
-    } finally {
-        client.release();
-    }
+    });
 }
 
 export async function saveBacklogOrder(ids) {
-    const client = await pool.connect();
-    try {
-        await client.query('BEGIN');
+    return transaction(async (client) => {
         await writeOrder(client, ids);
-        await client.query('COMMIT');
-    } catch (err) {
-        await client.query('ROLLBACK');
-        throw err;
-    } finally {
-        client.release();
-    }
+    });
 }

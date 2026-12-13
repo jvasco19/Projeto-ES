@@ -1,13 +1,6 @@
 import { HttpError } from '../../utils/HttpError.js';
+import { parseId } from '../../utils/parseId.js';
 import * as repo from './sprints.repository.js';
-
-function parseId(value, field) {
-    const id = Number(value);
-    if (!Number.isSafeInteger(id) || id <= 0) {
-        throw new HttpError(400, 'Id inválido', field);
-    }
-    return id;
-}
 
 async function findSprintOr404(productId, rawSprintId) {
     const sprint = await repo.findSprint(productId, parseId(rawSprintId, 'sprintId'));

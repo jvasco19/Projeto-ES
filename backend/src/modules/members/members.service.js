@@ -1,15 +1,7 @@
 import { HttpError } from '../../utils/HttpError.js';
+import { parseId } from '../../utils/parseId.js';
+import { TEAM_ROLES } from '../../utils/constants.js';
 import * as repo from './members.repository.js';
-
-const TEAM_ROLES = ['product_manager', 'project_manager', 'developer'];
-
-function parseId(value, field) {
-    const id = Number(value);
-    if (!Number.isSafeInteger(id) || id <= 0) {
-        throw new HttpError(400, 'Id inválido', field);
-    }
-    return id;
-}
 
 function parseRole(value) {
     if (!TEAM_ROLES.includes(value)) throw new HttpError(400, 'Escolhe um papel válido', 'role');

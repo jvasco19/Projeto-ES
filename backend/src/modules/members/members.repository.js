@@ -1,14 +1,17 @@
 import { query } from '../../db/pool.js';
 
+const MEMBER_SELECT = `
+    SELECT u.id, u.name, u.email, pm.role,
+           pm.team_id   AS "teamId",
+           t.name       AS "teamName",
+           pm.joined_at AS "joinedAt"
+      FROM product_members pm
+      JOIN users u      ON u.id = pm.user_id
+      LEFT JOIN teams t ON t.id = pm.team_id`;
+
 export async function findMembers(productId) {
     const { rows } = await query(
-        `SELECT u.id, u.name, u.email, pm.role,
-                pm.team_id   AS "teamId",
-                t.name       AS "teamName",
-                pm.joined_at AS "joinedAt"
-           FROM product_members pm
-           JOIN users u      ON u.id = pm.user_id
-           LEFT JOIN teams t ON t.id = pm.team_id
+        `${MEMBER_SELECT}
           WHERE pm.product_id = $1 AND pm.role <> 'customer'
           ORDER BY u.name`,
         [productId]
@@ -18,13 +21,7 @@ export async function findMembers(productId) {
 
 export async function findMember(productId, userId) {
     const { rows } = await query(
-        `SELECT u.id, u.name, u.email, pm.role,
-                pm.team_id   AS "teamId",
-                t.name       AS "teamName",
-                pm.joined_at AS "joinedAt"
-           FROM product_members pm
-           JOIN users u      ON u.id = pm.user_id
-           LEFT JOIN teams t ON t.id = pm.team_id
+        `${MEMBER_SELECT}
           WHERE pm.product_id = $1 AND pm.user_id = $2 AND pm.role <> 'customer'`,
         [productId, userId]
     );

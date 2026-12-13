@@ -1,9 +1,7 @@
-import {pool, query} from '../../db/pool.js';
+import {query, transaction} from '../../db/pool.js';
 
 export async function create({productId, authorId, title, description, category, currentWorkflow, impact, importance}) {
-    const client = await pool.connect();
-    try {
-        await client.query('BEGIN');
+    return transaction(async (client) => {
 
         const { rows } = await client.query(
             `INSERT INTO feature_requests
@@ -27,14 +25,8 @@ export async function create({productId, authorId, title, description, category,
             [request.id, title, description, authorId]
         );
 
-        await client.query('COMMIT');
         return request;
-    } catch (err){
-        await client.query('ROLLBACK');
-        throw err;
-    } finally {
-        client.release();
-    }
+    });
 }
 
 // encontrar pedidos públicos com o número de votos e se o utilizador votou em cada um

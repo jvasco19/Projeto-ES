@@ -1,4 +1,4 @@
-import { pool, query } from '../../db/pool.js';
+import { query, transaction } from '../../db/pool.js';
 
 // funcionalidade do produto e o id da sua user story (null se ainda não tiver)
 export async function findFeature(productId, featureId) {
@@ -48,9 +48,7 @@ export async function findTeamMembers(productId) {
 }
 
 export async function createComment(featureId, authorId, parentId, body, mentionedIds) {
-    const client = await pool.connect();
-    try {
-        await client.query('BEGIN');
+    return transaction(async (client) => {
         const { rows } = await client.query(
             `INSERT INTO comments (feature_id, author_id, parent_id, body)
              VALUES ($1, $2, $3, $4)
@@ -63,13 +61,7 @@ export async function createComment(featureId, authorId, parentId, body, mention
                 [rows[0].id, userId]
             );
         }
-        await client.query('COMMIT');
-    } catch (err) {
-        await client.query('ROLLBACK');
-        throw err;
-    } finally {
-        client.release();
-    }
+    });
 }
 
 export async function deleteComment(commentId) {
@@ -78,21 +70,13 @@ export async function deleteComment(commentId) {
 
 // só há uma decisão oficial por funcionalidade: tira a anterior e fixa a nova
 export async function setOfficial(featureId, commentId) {
-    const client = await pool.connect();
-    try {
-        await client.query('BEGIN');
+    return transaction(async (client) => {
         await client.query(
             'UPDATE comments SET is_official = false WHERE feature_id = $1 AND is_official',
             [featureId]
         );
         await client.query('UPDATE comments SET is_official = true WHERE id = $1', [commentId]);
-        await client.query('COMMIT');
-    } catch (err) {
-        await client.query('ROLLBACK');
-        throw err;
-    } finally {
-        client.release();
-    }
+    });
 }
 
 export async function clearOfficial(commentId) {

@@ -1,13 +1,8 @@
 import { HttpError } from '../../utils/HttpError.js';
+import { parseId } from '../../utils/parseId.js';
 import * as repo from './comments.repository.js';
 
 const MAX_LENGTH = 2000;
-
-function parseId(value, field) {
-    const id = Number(value);
-    if (!Number.isSafeInteger(id) || id <= 0) throw new HttpError(400, 'Id inválido', field);
-    return id;
-}
 
 async function loadFeature(productId, rawFeatureId) {
     const feature = await repo.findFeature(productId, parseId(rawFeatureId, 'featureId'));

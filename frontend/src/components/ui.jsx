@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Badge, Card, Group, Skeleton, Stack, Text, ThemeIcon, Title } from '@mantine/core'
+import { Badge, Button, Card, Group, Skeleton, Stack, Text, ThemeIcon, Title } from '@mantine/core'
 import { Icon } from './Icon.jsx'
 import { featureStatus, releaseStatus, requestStatus } from '../lib/labels.js'
 
@@ -97,5 +97,16 @@ export function Empty({ icon = 'inbox', title, description, children }) {
       {description && <Text size="sm" c="dimmed" maw={360}>{description}</Text>}
       {children && <div style={{ marginTop: 8 }}>{children}</div>}
     </Stack>
+  )
+}
+
+// Produto que o cliente abriu mas a que não pertence (ou que já não existe)
+export function ProductUnavailable() {
+  return (
+    <Card>
+      <Empty icon="apps" title="Este produto não existe ou já não está disponível" description="Abre o link que a equipa do produto te enviou.">
+        <Button component={Link} to="/me" variant="light">Ver os meus pedidos</Button>
+      </Empty>
+    </Card>
   )
 }

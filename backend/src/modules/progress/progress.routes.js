@@ -2,8 +2,7 @@ import { Router } from 'express';
 import * as controller from './progress.controller.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { requireRole } from '../../middleware/requireRole.js';
-
-const TEAM_ROLES = ['product_manager', 'project_manager', 'developer'];
+import { TEAM_ROLES } from '../../utils/constants.js';
 
 export const progressRouter = Router();
 

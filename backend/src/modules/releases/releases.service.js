@@ -1,13 +1,6 @@
 import { HttpError } from '../../utils/HttpError.js';
+import { parseId } from '../../utils/parseId.js';
 import * as repo from './releases.repository.js';
-
-function parseId(value, field) {
-    const id = Number(value);
-    if (!Number.isSafeInteger(id) || id <= 0) {
-        throw new HttpError(400, 'Id inválido', field);
-    }
-    return id;
-}
 
 async function findReleaseOr404(productId, rawReleaseId) {
     const release = await repo.findRelease(productId, parseId(rawReleaseId, 'releaseId'));

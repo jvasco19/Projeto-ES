@@ -1,8 +1,7 @@
 import { HttpError } from '../../utils/HttpError.js';
+import { CATEGORIES } from '../../utils/constants.js';
 import * as repo from './triage.repository.js';
 
-// os valores do enum request_category.
-const CATEGORIES = ['reports', 'integrations', 'notifications', 'usability', 'performance', 'security'];
 const MAX_TAGS = 10;
 const MAX_TAG_LENGTH = 30;
 
