@@ -119,9 +119,12 @@ describe('Planeamento do sprint', () => {
             expect(res.body.field).toBe('featureId');
         });
 
-        it('não planeia um sprint que já começou ou que já terminou', async () => {
-            const active = await as(pm).post(`${sprint('Sprint 14')}/features`).send({ featureId: 10 });
-            expect(active.status).toBe(409);
+        it('associa e retira funcionalidades de um sprint ativo, mas não de um que já terminou', async () => {
+            const added = await as(pm).post(`${sprint('Sprint 14')}/features`).send({ featureId: 10, confirm: true });
+            expect(added.status).toBe(200);
+            expect(ids(added.body.features)).toContain(10);
+            const removed = await as(pm).delete(`${sprint('Sprint 14')}/features/10`);
+            expect(removed.status).toBe(200);
             const closed = await as(pm).post(`${sprint('Sprint 13')}/features`).send({ featureId: 10 });
             expect(closed.status).toBe(409);
             expect(closed.body.error).toBe('O Sprint 13 já terminou.');
@@ -155,11 +158,6 @@ describe('Planeamento do sprint', () => {
         it('não retira uma funcionalidade que não está no sprint', async () => {
             const res = await as(pm).delete(`${sprint('Sprint 15')}/features/13`);
             expect(res.status).toBe(404);
-        });
-
-        it('não retira funcionalidades de um sprint que já começou', async () => {
-            const res = await as(pm).delete(`${sprint('Sprint 14')}/features/3`);
-            expect(res.status).toBe(409);
         });
 
         it('um developer não retira funcionalidades do sprint', async () => {

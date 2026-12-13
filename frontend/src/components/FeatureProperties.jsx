@@ -137,7 +137,7 @@ export function FeatureProperties({
   const myTeamId = (members ?? []).find((m) => String(m.id) === String(meId))?.teamId
   const canSelfAssign = can(role, 'selfAssign') && Boolean(feature.teamId) && String(myTeamId) === String(feature.teamId)
   const sprintOptions = withCurrent(
-    (sprints ?? []).filter((s) => s.state === 'planned').map((s) => ({ value: String(s.id), label: s.name })),
+    (sprints ?? []).filter((s) => s.state !== 'closed').map((s) => ({ value: String(s.id), label: s.name })),
     feature.sprintId, feature.sprintName,
   )
   const releaseOptions = withCurrent(
