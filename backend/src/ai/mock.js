@@ -17,6 +17,9 @@ export async function generateStory({ title }) {
 
 export async function suggestPriorities(features) {
     if (!check()) return { order: [] };
-    const sorted = [...features].sort((a, b) => b.impact - a.impact || a.effort - b.effort);
-    return { order: sorted.map((f) => ({ id: f.id, reason: `Impacto ${f.impact} e esforço ${f.effort}.` })) };
+    const scored = features.map((f) => ({ id: f.id, impact: f.impact ?? 5, effort: f.effort ?? 5 }));
+    const sorted = scored.sort((a, b) => b.impact - a.impact || a.effort - b.effort);
+    return {
+        order: sorted.map((f) => ({ ...f, reason: `Impacto ${f.impact} e esforço ${f.effort}.` })),
+    };
 }

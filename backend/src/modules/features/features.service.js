@@ -184,13 +184,38 @@ export async function changePosition(productId, rawFeatureId, data = {}) {
     return repo.findBacklog(productId);
 }
 
+function validScore(value) {
+    return Number.isInteger(value) && value >= 1 && value <= 10;
+}
+
+function dependenciesFirst(items) {
+    const result = [];
+    const add = (item) => {
+        if (result.includes(item)) return;
+        for (const id of item.dependsOn) {
+            const before = items.find((other) => other.id === id);
+            if (before) add(before);
+        }
+        result.push(item);
+    };
+    items.forEach(add);
+    return result;
+}
+
 export async function suggestion(productId) {
     const backlog = await repo.findBacklog(productId);
-    const features = backlog
-        .filter((f) => f.status !== 'done' && f.impact !== null && f.effort !== null)
-        .map((f) => ({ id: String(f.id), title: f.title, impact: f.impact, effort: f.effort }));
+    const links = await repo.findDependencies(productId);
+    const features = backlog.map((f) => ({
+        id: String(f.id),
+        title: f.title,
+        description: f.description ?? '',
+        status: f.status,
+        impact: f.impact,
+        effort: f.effort,
+        dependsOn: links.filter((l) => String(l.featureId) === String(f.id)).map((l) => String(l.dependsOnId)),
+    }));
     if (features.length < 2) {
-        throw new HttpError(400, 'Não há dados suficientes para sugerir uma ordem. Define o impacto e o esforço de pelo menos duas funcionalidades por concluir.');
+        throw new HttpError(400, 'Não há dados suficientes para sugerir uma ordem. O backlog precisa de pelo menos duas funcionalidades.');
     }
 
     const answer = await ai.suggestPriorities(features);
@@ -198,20 +223,38 @@ export async function suggestion(productId) {
     const ids = order.map((item) => String(item.id));
     const valid = order.length === features.length
         && features.every((f) => ids.includes(f.id))
-        && order.every((item) => typeof item.reason === 'string' && item.reason.trim() !== '');
+        && order.every((item) => validScore(item.impact) && validScore(item.effort)
+            && typeof item.reason === 'string' && item.reason.trim() !== '');
     if (!valid) throw new HttpError(503, 'A IA devolveu uma sugestão inválida. Tenta novamente.');
 
-    return order.map((item) => ({ ...features.find((f) => f.id === String(item.id)), reason: item.reason.trim() }));
+    const suggested = order.map((item) => {
+        const feature = features.find((f) => f.id === String(item.id));
+        return {
+            id: feature.id,
+            title: feature.title,
+            dependsOn: feature.dependsOn,
+            currentImpact: feature.impact,
+            currentEffort: feature.effort,
+            impact: item.impact,
+            effort: item.effort,
+            reason: item.reason.trim(),
+        };
+    });
+    return dependenciesFirst(suggested);
 }
 
 export async function acceptOrder(productId, data = {}) {
-    const ids = Array.isArray(data.ids) ? data.ids.map(String) : [];
+    const items = Array.isArray(data.items) ? data.items : [];
+    const ids = items.map((item) => String(item?.id));
     const current = (await repo.findBacklogIds(productId)).map(String);
-    const valid = ids.length > 0
+    const valid = items.length > 0
         && new Set(ids).size === ids.length
-        && ids.every((id) => current.includes(id));
-    if (!valid) throw new HttpError(400, 'A ordem tem de ter funcionalidades deste backlog, sem repetir', 'ids');
+        && ids.every((id) => current.includes(id))
+        && items.every((item) => validScore(item.impact) && validScore(item.effort));
+    if (!valid) {
+        throw new HttpError(400, 'A sugestão tem de ter funcionalidades deste backlog, sem repetir, com impacto e esforço de 1 a 10', 'items');
+    }
 
-    await repo.saveBacklogOrder([...ids, ...current.filter((id) => !ids.includes(id))]);
+    await repo.saveSuggestion(items, [...ids, ...current.filter((id) => !ids.includes(id))]);
     return repo.findBacklog(productId);
 }

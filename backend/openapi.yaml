@@ -1142,11 +1142,13 @@ paths:
       tags: [Funcionalidades]
       summary: Pede à IA uma ordem sugerida para o backlog
       description: >
-        Só para o Product Manager. Envia à IA as funcionalidades por concluir que têm
-        impacto e esforço e devolve-as pela ordem sugerida, com a explicação de cada posição.
+        Só para o Product Manager. Envia à IA todas as funcionalidades do backlog, com a
+        descrição, o estado, o impacto e o esforço atuais (se existirem) e as dependências de cada uma.
+        A IA estima o impacto e o esforço e devolve a ordem sugerida, com a explicação de cada posição.
+        Uma funcionalidade fica sempre depois das funcionalidades de que depende.
         Não altera o backlog: a ordem só é gravada se for aceite com
-        PUT /products/{productId}/backlog/order. Com menos de duas funcionalidades com
-        impacto e esforço, avisa que não há dados suficientes sem chamar a IA.
+        PUT /products/{productId}/backlog/order. Com menos de duas funcionalidades no
+        backlog, avisa que não há dados suficientes sem chamar a IA.
       parameters:
         - $ref: '#/components/parameters/ProductId'
       responses:
@@ -1165,7 +1167,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
               example:
-                error: Não há dados suficientes para sugerir uma ordem. Define o impacto e o esforço de pelo menos duas funcionalidades por concluir.
+                error: Não há dados suficientes para sugerir uma ordem. O backlog precisa de pelo menos duas funcionalidades.
                 field: null
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -1181,9 +1183,10 @@ paths:
       tags: [Funcionalidades]
       summary: Aceita a ordem sugerida para o backlog
       description: >
-        Só para o Product Manager. Recebe os ids pela ordem sugerida e grava essa ordem no
-        backlog. As funcionalidades que não estão na lista ficam no fim, pela ordem que já
-        tinham. Devolve o backlog já reordenado.
+        Só para o Product Manager. Recebe as funcionalidades pela ordem sugerida, com o
+        impacto e o esforço sugeridos, e grava a ordem e os valores no backlog. As
+        funcionalidades que não estão na lista ficam no fim, pela ordem que já tinham.
+        Devolve o backlog já reordenado.
       parameters:
         - $ref: '#/components/parameters/ProductId'
       requestBody:
@@ -1192,15 +1195,29 @@ paths:
           application/json:
             schema:
               type: object
-              required: [ids]
+              required: [items]
               properties:
-                ids:
+                items:
                   type: array
-                  description: Ids das funcionalidades pela ordem sugerida
+                  description: Funcionalidades pela ordem sugerida
                   items:
-                    type: string
+                    type: object
+                    required: [id, impact, effort]
+                    properties:
+                      id:
+                        type: string
+                      impact:
+                        type: integer
+                        minimum: 1
+                        maximum: 10
+                      effort:
+                        type: integer
+                        minimum: 1
+                        maximum: 10
             example:
-              ids: ['2', '5', '3', '13', '9', '4', '10', '14', '6']
+              items:
+                - { id: '4', impact: 7, effort: 5 }
+                - { id: '3', impact: 8, effort: 3 }
       responses:
         '200':
           description: Backlog reordenado
@@ -1211,14 +1228,14 @@ paths:
                 items:
                   $ref: '#/components/schemas/BacklogItem'
         '400':
-          description: Lista vazia, com ids repetidos ou com funcionalidades de outro produto
+          description: Lista vazia, com ids repetidos, com funcionalidades de outro produto ou com valores fora de 1 a 10
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               example:
-                error: A ordem tem de ter funcionalidades deste backlog, sem repetir
-                field: ids
+                error: A sugestão tem de ter funcionalidades deste backlog, sem repetir, com impacto e esforço de 1 a 10
+                field: items
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1407,12 +1424,14 @@ paths:
   /products/{productId}/features/{featureId}/story/generate:
     post:
       tags: [User Stories]
-      summary: Gera com IA um rascunho da User Story a partir do pedido do cliente
+      summary: Gera com IA um rascunho da User Story
       description: >
-        Só para o Product Manager. Usa o título e a descrição do pedido de origem da
-        funcionalidade, que tem de estar aprovado. O rascunho fica guardado com state draft
-        e aiGenerated true, por confirmar, e ainda não conta como versão dos requisitos.
-        Se a descrição do pedido tiver menos de 30 caracteres, a IA não é chamada.
+        Só para o Product Manager. Se a funcionalidade veio de um pedido de cliente, usa o
+        título e a descrição do pedido, que tem de estar aprovado; se a descrição do pedido
+        tiver menos de 30 caracteres, a IA não é chamada. Se a funcionalidade foi criada pela
+        equipa, usa o título e a descrição da própria funcionalidade. O rascunho fica guardado
+        com state draft e aiGenerated true, por confirmar, e ainda não conta como versão dos
+        requisitos.
         Se o serviço de IA falhar ou devolver uma resposta inválida, nada é guardado.
       parameters:
         - $ref: '#/components/parameters/ProductId'
@@ -1444,7 +1463,7 @@ paths:
                   updatedAt: '2026-12-13T10:00:00.000Z'
                 criteria: []
         '400':
-          description: Id inválido, funcionalidade sem pedido de cliente ou pedido com pouca informação
+          description: Id inválido ou pedido com pouca informação
           content:
             application/json:
               schema:
@@ -3806,6 +3825,9 @@ components:
         title:
           type: string
           example: Exportação de relatórios para Excel
+        description:
+          type: string
+          nullable: true
         status:
           $ref: '#/components/schemas/FeatureStatus'
         impact:
@@ -3907,11 +3929,27 @@ components:
         title:
           type: string
           example: Painel de previsão de vendas
+        dependsOn:
+          type: array
+          description: Ids das funcionalidades de que esta depende
+          items:
+            type: string
+          example: ['3']
+        currentImpact:
+          type: integer
+          nullable: true
+          example: 9
+        currentEffort:
+          type: integer
+          nullable: true
+          example: 7
         impact:
           type: integer
-          example: 9
+          description: Impacto sugerido pela IA
+          example: 8
         effort:
           type: integer
+          description: Esforço sugerido pela IA
           example: 7
         reason:
           type: string
