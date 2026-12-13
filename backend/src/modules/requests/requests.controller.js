@@ -32,3 +32,12 @@ export async function getAttachment(req, res) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.sendFile(filePath);
 }
+export async function update(req, res) {
+    const request = await service.updateByAuthor(req.user.id, req.requestId, req.body);
+    res.json(request);
+}
+
+export async function withdraw(req, res) {
+    await service.withdraw(req.requestId);
+    res.status(204).end();
+}
