@@ -17,15 +17,15 @@ describe('Editar, estimar, atribuir e arquivar funcionalidades', () => {
         otherDeveloper = await login(users.otherTeamDeveloper);
         customer = await login(users.customer);
 
-        const product = await as(projectManager).post('/api/products').send({ name: 'Produto das edições' });
+        const product = await as(pm).post('/api/products').send({ name: 'Produto das edições' });
         productId = product.body.id;
         base = `/api/products/${productId}`;
+        await as(pm).post(`${base}/members`).send({ email: users.projectManager, role: 'project_manager' });
         coreId = (await as(projectManager).post(`${base}/teams`).send({ name: 'Core', capacity: 40 })).body.id;
         growthId = (await as(projectManager).post(`${base}/teams`).send({ name: 'Growth', capacity: 40 })).body.id;
-        await as(projectManager).post(`${base}/members`).send({ email: users.productManager, role: 'product_manager' });
         developerId = (await as(projectManager).post(`${base}/members`).send({ email: users.developer, role: 'developer', teamId: coreId })).body.id;
         otherDeveloperId = (await as(projectManager).post(`${base}/members`).send({ email: users.otherTeamDeveloper, role: 'developer', teamId: growthId })).body.id;
-        await as(customer).post(`/api/links/${product.body.linkToken}/join`);
+        await as(customer).post(`/api/links/${product.body.linkToken}/follow`);
     });
 
     describe('título e descrição', () => {

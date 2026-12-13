@@ -121,7 +121,7 @@ function DetailsCard({ product, canEdit, onSave }) {
 
 export default function Settings() {
   const { productId, role } = useProduct()
-  const { updateProduct } = useOutletContext() ?? {}
+  const { reloadProducts } = useOutletContext() ?? {}
   const productApi = useApi(`/products/${productId}`)
   // Depois de cada alteração fica aqui a resposta da API
   const [saved, setSaved] = useState(null)
@@ -141,13 +141,14 @@ export default function Settings() {
   async function saveDetails(form) {
     const updated = await api(`/products/${productId}`, { method: 'PATCH', body: form })
     setSaved(updated)
-    updateProduct?.(productId, { name: updated.name })
+    reloadProducts?.()
     notifySuccess('As alterações foram guardadas.')
   }
 
   async function newLink() {
     try {
       setSaved(await api(`/products/${productId}/link`, { method: 'POST' }))
+      reloadProducts?.()
       notifySuccess('O link antigo deixou de funcionar.', 'Link novo gerado')
     } catch (e) {
       notifyError(e.message)

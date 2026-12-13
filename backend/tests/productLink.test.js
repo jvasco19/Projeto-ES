@@ -2,16 +2,16 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { api, as, login, users } from './helpers.js';
 
 describe('Link do produto para os clientes', () => {
-    let projectManager, customer, product;
+    let productManager, customer, product;
 
     beforeAll(async () => {
-        projectManager = await login(users.projectManager);
+        productManager = await login(users.productManager);
         customer = await login(users.otherCustomer);
-        product = (await as(projectManager).post('/api/products').send({ name: 'Produto com link' })).body;
+        product = (await as(productManager).post('/api/products').send({ name: 'Produto com link' })).body;
     });
 
     it('a equipa vê o link nos seus produtos e os clientes não', async () => {
-        const me = await as(projectManager).get('/api/auth/me');
+        const me = await as(productManager).get('/api/auth/me');
         const mine = me.body.products.find((p) => Number(p.id) === Number(product.id));
         expect(mine.linkToken).toBe(product.linkToken);
 
@@ -29,12 +29,12 @@ describe('Link do produto para os clientes', () => {
 
     it('um link que não existe dá 404', async () => {
         expect((await api.get('/api/links/xyz-000000')).status).toBe(404);
-        expect((await as(customer).post('/api/links/xyz-000000/join')).status).toBe(404);
+        expect((await as(customer).post('/api/links/xyz-000000/follow')).status).toBe(404);
     });
 
     it('entrar pelo link torna o utilizador cliente do produto e pode enviar pedidos', async () => {
-        const res = await as(customer).post(`/api/links/${product.linkToken}/join`);
-        expect(res.status).toBe(200);
+        const res = await as(customer).post(`/api/links/${product.linkToken}/follow`);
+        expect(res.status).toBe(201);
         expect(res.body.role).toBe('customer');
 
         const me = await as(customer).get('/api/auth/me');
@@ -46,17 +46,17 @@ describe('Link do produto para os clientes', () => {
     });
 
     it('entrar outra vez não muda nada', async () => {
-        const res = await as(customer).post(`/api/links/${product.linkToken}/join`);
+        const res = await as(customer).post(`/api/links/${product.linkToken}/follow`);
         expect(res.status).toBe(200);
         expect(res.body.role).toBe('customer');
     });
 
     it('um membro da equipa que abre o link mantém o seu papel', async () => {
-        const res = await as(projectManager).post(`/api/links/${product.linkToken}/join`);
-        expect(res.body.role).toBe('project_manager');
+        const res = await as(productManager).post(`/api/links/${product.linkToken}/follow`);
+        expect(res.body.role).toBe('product_manager');
     });
 
     it('entrar pelo link precisa de sessão', async () => {
-        expect((await api.post(`/api/links/${product.linkToken}/join`)).status).toBe(401);
+        expect((await api.post(`/api/links/${product.linkToken}/follow`)).status).toBe(401);
     });
 });
