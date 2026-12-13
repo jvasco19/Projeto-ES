@@ -38,3 +38,18 @@ export async function versions(req, res) {
     const result = await service.versions(req.member.productId, req.params.featureId);
     res.json(result);
 }
+
+export async function generate(req, res) {
+    const result = await service.generate(req.member.productId, req.params.featureId, req.user.id);
+    res.status(201).json(result);
+}
+
+export async function confirm(req, res) {
+    const result = await service.confirm(req.member.productId, req.params.featureId, req.user.id, req.body);
+    res.json(result);
+}
+
+export async function discard(req, res) {
+    const result = await service.discard(req.member.productId, req.params.featureId);
+    res.json(result);
+}

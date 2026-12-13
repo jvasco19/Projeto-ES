@@ -3,7 +3,7 @@ import { query } from "../../db/pool.js";
 // funcionalidade do produto com o pedido de origem (se existir)
 export async function findFeature(productId, featureId) {
     const { rows } = await query(
-        `SELECT f.id, f.request_id AS "requestId", r.title AS "requestTitle", r.status AS "requestStatus",
+        `SELECT f.id, f.title, f.description, f.request_id AS "requestId", r.title AS "requestTitle", r.status AS "requestStatus",
                 r.description AS "requestDescription", r.created_at AS "requestCreatedAt", a.name AS "requestAuthorName"
          FROM features f
          LEFT JOIN feature_requests r ON r.id = f.request_id
@@ -110,4 +110,25 @@ export async function findVersions(storyId) {
         [storyId]
     );
     return rows;
+}
+
+export async function createDraft(featureId, { role, goal, benefit }, userId) {
+    await query(
+        `INSERT INTO user_stories (feature_id, role, goal, benefit, state, ai_generated, created_by)
+         VALUES ($1, $2, $3, $4, 'draft', true, $5)`,
+        [featureId, role, goal, benefit, userId]
+    );
+}
+
+export async function confirmStory(storyId, { role, goal, benefit }) {
+    await query(
+        `UPDATE user_stories
+            SET role = $1, goal = $2, benefit = $3, state = 'confirmed', updated_at = now()
+          WHERE id = $4`,
+        [role, goal, benefit, storyId]
+    );
+}
+
+export async function deleteStory(storyId) {
+    await query('DELETE FROM user_stories WHERE id = $1', [storyId]);
 }

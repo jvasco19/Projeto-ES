@@ -154,7 +154,7 @@ export async function changeTeam(featureId, team, fromTeamName, userId) {
 }
 
 const BACKLOG_SELECT = `
-    SELECT f.id, f.title, f.status, f.impact, f.effort, f.priority,
+    SELECT f.id, f.title, f.description, f.status, f.impact, f.effort, f.priority,
            f.story_points     AS "storyPoints",
            f.backlog_position AS "position",
            f.team_id          AS "teamId",
@@ -265,6 +265,7 @@ export async function saveBacklogOrder(ids) {
         client.release();
     }
 }
+
 export async function updateDetails(featureId, title, description) {
     await query(
         'UPDATE features SET title = $1, description = $2, updated_at = now() WHERE id = $3',
@@ -301,4 +302,35 @@ export async function changeEstimate(featureId, storyPoints) {
         'UPDATE features SET story_points = $1, updated_at = now() WHERE id = $2',
         [storyPoints, featureId]
     );
+}
+
+export async function findDependencies(productId) {
+    const { rows } = await query(
+        `SELECT d.feature_id AS "featureId", d.depends_on_id AS "dependsOnId"
+           FROM feature_dependencies d
+           JOIN features f ON f.id = d.feature_id
+          WHERE f.product_id = $1`,
+        [productId]
+    );
+    return rows;
+}
+
+export async function saveSuggestion(items, ids) {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        for (const item of items) {
+            await client.query(
+                'UPDATE features SET impact = $1, effort = $2, updated_at = now() WHERE id = $3',
+                [item.impact, item.effort, item.id]
+            );
+        }
+        await writeOrder(client, ids);
+        await client.query('COMMIT');
+    } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+    } finally {
+        client.release();
+    }
 }

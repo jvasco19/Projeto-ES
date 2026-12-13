@@ -54,6 +54,7 @@ featuresRouter.patch('/products/:productId/features/:featureId/position',
     requireRole('product_manager'),
     controller.changePosition
 );
+
 featuresRouter.patch('/products/:productId/features/:featureId',
     requireAuth,
     requireRole('product_manager'),
@@ -76,4 +77,16 @@ featuresRouter.patch('/products/:productId/features/:featureId/estimate',
     requireAuth,
     requireRole('developer'),
     controller.changeEstimate
+);
+
+featuresRouter.post('/products/:productId/backlog/suggestion',
+    requireAuth,
+    requireRole('product_manager'),
+    controller.suggestion
+);
+
+featuresRouter.put('/products/:productId/backlog/order',
+    requireAuth,
+    requireRole('product_manager'),
+    controller.acceptOrder
 );
