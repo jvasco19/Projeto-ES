@@ -87,7 +87,7 @@ function Row({ f, index, canEdit, sortable, onOpen, onScore }) {
 export default function Backlog() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const { role, base, product, productId } = useProduct()
+  const { role, base, productId } = useProduct()
   const backlogApi = useApi(`/products/${productId}/backlog`)
   const [items, setItems] = useState(null)
   const [newOpened, newModal] = useDisclosure(params.get('criar') === 'funcionalidade')
@@ -99,8 +99,7 @@ export default function Backlog() {
 
   if (backlogApi.loading) return <PageLoader rows={1} />
 
-  const isNew = product?.isNew
-  if (backlogApi.error && !isNew) {
+  if (backlogApi.error) {
     return (
       <Card>
         <Empty icon="error" title="Não foi possível carregar o backlog" description={backlogApi.error.message} />
@@ -108,7 +107,7 @@ export default function Backlog() {
     )
   }
 
-  const list = items ?? (isNew ? [] : backlogApi.data)
+  const list = items ?? backlogApi.data
   const canEdit = can(role, 'priority')
   const myId = String(getUser()?.id ?? '')
   const teamNames = [...new Set(list.map((f) => f.teamName).filter(Boolean))]

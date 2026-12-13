@@ -3,8 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Alert, Anchor, Button, Card, Center, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core'
 import { Icon } from '../../components/Icon.jsx'
 import { Logo } from '../../components/ui.jsx'
-import { customerProducts, products } from '../../data/mockData.js'
-import { fakeRequest } from '../../data/useData.js'
+import { useApi } from '../../data/useApi.js'
 import { saveSession } from '../../lib/auth.js'
 import { api } from '../../lib/api.js'
 const emailPattern = /^\S+@\S+\.\S+$/
@@ -27,10 +26,9 @@ function AuthFrame({ title, description, children, footer }) {
   )
 }
 
-// Quando o utilizador chega pelo link de um produto, mostra para onde vai o pedido.
 function LinkContext({ next }) {
-  const id = next?.match(/^\/me\/new\/([^/]+)/)?.[1]
-  const product = [...products, ...customerProducts].find((p) => p.id === id)
+  const token = next?.startsWith('/r/') ? next.slice(3) : null
+  const { data: product } = useApi(token ? `/links/${encodeURIComponent(token)}` : null)
   if (!product) return null
   return (
     <Alert variant="light" icon={<Icon name="link" />} title={`Pedido para ${product.name}`}>
@@ -142,40 +140,15 @@ export function Register() {
 }
 
 export function Recover() {
-  const [email, setEmail] = useState('')
-  const [error, setError] = useState(null)
-  const [loading, setLoading] = useState(false)
-  const [sent, setSent] = useState(false)
-
-  async function onSubmit(e) {
-    e.preventDefault()
-    if (!emailPattern.test(email)) return setError('Introduz um email válido')
-    setError(null)
-    setLoading(true)
-    await fakeRequest()
-    setLoading(false)
-    setSent(true)
-  }
-
   return (
     <AuthFrame
       title="Recuperar palavra-passe"
-      description="Enviamos-te um link para definires uma nova palavra-passe."
+      description="O Workstream ainda não envia emails, por isso não é possível recuperar a palavra-passe sozinho."
       footer={<Anchor component={Link} to="/login">Voltar a entrar</Anchor>}
     >
-      {sent ? (
-        <Alert color="teal" icon={<Icon name="mark_email_read" />} title="Verifica o teu email">
-          Se existir uma conta associada a {email}, vais receber um link nos próximos minutos.
-        </Alert>
-      ) : (
-        <form onSubmit={onSubmit} noValidate>
-          <Stack>
-            <TextInput label="Email" type="email" autoComplete="email" value={email} error={error}
-              onChange={(e) => setEmail(e.currentTarget.value)} />
-            <Button type="submit" loading={loading} fullWidth>Enviar link</Button>
-          </Stack>
-        </form>
-      )}
+      <Alert color="stream" variant="light" icon={<Icon name="support_agent" />} title="Fala com a equipa">
+        Pede ajuda à equipa do produto que usas (o Project Manager) para recuperares o acesso à tua conta.
+      </Alert>
     </AuthFrame>
   )
 }

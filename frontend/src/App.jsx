@@ -48,9 +48,7 @@ export default function App() {
         <Route path="/p/:productId/metrics" element={<Metrics />} />
         <Route path="/p/:productId/features/:featureId" element={<FeatureDetail />} />
 
-        {/* Paginas ainda por integrar: mostram o aviso dentro da aplicacao */}
         <Route path="/me/*" element={<NotFound inApp />} />
-        <Route path="/account" element={<NotFound inApp />} />
         <Route path="/p/:productId/*" element={<NotFound inApp />} />
       </Route>
 

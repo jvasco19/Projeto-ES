@@ -7,6 +7,7 @@ import {
 import { useDisclosure } from '@mantine/hooks'
 import { Icon } from '../../components/Icon.jsx'
 import { Empty, PageHeader, PageLoader, StatusBadge } from '../../components/ui.jsx'
+import { ProductLinkButton } from '../../components/ProductLinkButton.jsx'
 import { useApi } from '../../data/useApi.js'
 import { api, openAttachment } from '../../lib/api.js'
 import { notifyError, notifySuccess } from '../../lib/feedback.jsx'
@@ -207,7 +208,7 @@ function RequestPanel({ request, editable, path, onChange }) {
 }
 
 export default function Requests() {
-  const { role, productId } = useProduct()
+  const { role, product, productId } = useProduct()
   const [params] = useSearchParams()
   const path = `/products/${productId}/triage`
   const { data, loading, error } = useApi(path)
@@ -254,6 +255,7 @@ export default function Requests() {
       <PageHeader
         title="Pedidos dos clientes"
         description="Analisa os pedidos recebidos pelo link do produto, organiza-os e decide se entram no Product Backlog."
+        actions={<ProductLinkButton product={product} />}
       />
       <Grid gutter="lg">
         <Grid.Col span={{ base: 12, md: 5 }}>

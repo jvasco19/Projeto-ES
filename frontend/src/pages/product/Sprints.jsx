@@ -12,7 +12,6 @@ import {
 import { Icon } from '../../components/Icon.jsx'
 import { FeatureProperties } from '../../components/FeatureProperties.jsx'
 import { Empty, PageHeader, PageLoader } from '../../components/ui.jsx'
-import { useData } from '../../data/useData.js'
 import { useApi } from '../../data/useApi.js'
 import { api } from '../../lib/api.js'
 import { getUser } from '../../lib/auth.js'
@@ -237,29 +236,40 @@ function Planning({ sprint, productId, canPlan, onCommittedChange }) {
 
 const STATE = { planned: 'planeado', active: 'ativo', closed: 'concluido' }
 
-function Summary({ sprint, summary, base }) {
+function Summary({ sprint, productId, base }) {
+  const { data, loading, error } = useApi(`/products/${productId}/sprints/${sprint.id}`)
+  if (loading) return <PageLoader rows={1} />
+  if (error) return <Card><Empty icon="error" title="Não foi possível carregar o resumo" description={error.message} /></Card>
+
+  const done = data.features.filter((f) => f.status === 'done')
+  const open = data.features.filter((f) => f.status !== 'done')
+  const donePoints = done.reduce((sum, f) => sum + (f.storyPoints ?? 0), 0)
+  const committed = data.features.reduce((sum, f) => sum + (f.storyPoints ?? 0), 0)
+  const groups = [['Concluídas', done, 'check_circle', 'green'], ['Por concluir', open, 'pending', 'yellow']]
+
   return (
     <Grid gutter="lg">
       <Grid.Col span={{ base: 12, md: 4 }}>
         <Card>
           <Text size="sm" c="dimmed">Concluído</Text>
-          <Text fz={32} fw={600}>{sprint.done ?? '—'} <Text span size="md" c="dimmed">/ {sprint.committed} pts</Text></Text>
-          <Progress value={((sprint.done ?? 0) / sprint.committed) * 100} color="green" mt="sm" />
-          <Text size="sm" c="dimmed" mt="md">Objetivo: {sprint.goal}</Text>
+          <Text fz={32} fw={600}>{donePoints} <Text span size="md" c="dimmed">/ {committed} pts</Text></Text>
+          <Progress value={committed ? (donePoints / committed) * 100 : 0} color="green" mt="sm" />
+          <Text size="sm" c="dimmed" mt="md">Objetivo: {sprint.goal || 'sem objetivo definido'}</Text>
         </Card>
       </Grid.Col>
       <Grid.Col span={{ base: 12, md: 8 }}>
         <Card padding={0}>
-          {[['Entregues', summary.delivered, 'check_circle', 'green'], ['Passaram para o sprint seguinte', summary.carriedOver, 'redo', 'yellow']].map(([title, list, icon, color]) => (
+          {groups.map(([title, list, icon, color]) => (
             <div key={title}>
               <Group gap="xs" p="md" pb="xs"><Icon name={icon} size={18} style={{ color: `var(--mantine-color-${color}-6)` }} /><Text fw={600} size="sm">{title}</Text></Group>
               {list.map((f) => (
                 <Group key={f.id} justify="space-between" px="md" py="xs" component={Link} to={`${base}/features/${f.id}`}
                   className="row-link" style={{ color: 'inherit', textDecoration: 'none' }}>
                   <Text size="sm">{f.title}</Text>
-                  <Text size="xs" c="dimmed">{f.storyPoints} pts</Text>
+                  <Text size="xs" c="dimmed">{f.storyPoints ?? '—'} pts</Text>
                 </Group>
               ))}
+              {list.length === 0 && <Text size="sm" c="dimmed" px="md" pb="md">Nenhuma funcionalidade</Text>}
             </div>
           ))}
         </Card>
@@ -268,9 +278,24 @@ function Summary({ sprint, summary, base }) {
   )
 }
 
+function QuickFeature({ id, productId, role, base, onMove }) {
+  const { data, loading, error, reload } = useApi(`/products/${productId}/features/${id}`)
+  if (loading) return <PageLoader rows={1} />
+  if (error) return <Text size="sm" c="red">{error.message}</Text>
+  return (
+    <Stack>
+      <Text fw={600} size="lg">{data.title}</Text>
+      <FeatureProperties feature={data} role={role} base={base}
+        onStatusChange={async (status) => { await onMove(data, status); reload() }} />
+      <Button component={Link} to={`${base}/features/${id}`} variant="light" rightSection={<Icon name="arrow_forward" size={18} />}>
+        Abrir página completa
+      </Button>
+    </Stack>
+  )
+}
+
 export default function Sprints() {
-  const { role, base, product, productId } = useProduct()
-  const { data, loading } = useData((s) => ({ summary: s.sprintSummary }))
+  const { role, base, productId } = useProduct()
   const sprintsApi = useApi(`/products/${productId}/sprints`)
 
   const boardApi = useApi(`/products/${productId}/board`)
@@ -279,32 +304,30 @@ export default function Sprints() {
   const [items, setItems] = useState(null)
   const [quick, setQuick] = useState(null)
 
-  if (loading || boardApi.loading || sprintsApi.loading) return <PageLoader rows={1} />
+  if (boardApi.loading || sprintsApi.loading) return <PageLoader rows={1} />
 
-  const isNew = product?.isNew
   const apiError = boardApi.error ?? sprintsApi.error
-  if (apiError && !isNew) {
+  if (apiError) {
     return (
       <Card>
         <Empty icon="error" title="Não foi possível carregar os sprints" description={apiError.message} />
       </Card>
     )
   }
-  const apiList = isNew ? [] : sprintsApi.data.map((s) => ({ ...s, id: String(s.id), state: STATE[s.state], start: s.startDate, end: s.endDate }))
+  const apiList = sprintsApi.data.map((s) => ({ ...s, id: String(s.id), state: STATE[s.state], start: s.startDate, end: s.endDate }))
   const list = sprints ?? apiList
   const sprint = list.find((s) => s.id === selected) ?? list.find((s) => s.state === 'ativo') ?? list[0]
-  const boardItems = items ?? (isNew ? [] : boardApi.data.features)
+  const boardItems = items ?? boardApi.data.features
   const myTeamName = boardItems.find((i) => i.teamId === boardApi.data?.myTeamId)?.teamName
 
   function openQuick(item) {
-    setQuick({ ...item, team: item.teamName, assignee: item.assigneeId, canChangeStatus: item.canMove, sprint: sprint.name })
+    setQuick(item)
   }
 
   async function moveFeature(item, status) {
     try {
       const updated = await api(`/products/${productId}/features/${item.id}/status`, { method: 'PATCH', body: { status } })
       setItems(boardItems.map((i) => (i.id === item.id ? { ...i, status: updated.status } : i)))
-      if (quick?.id === item.id) setQuick({ ...quick, status: updated.status, allowedStatuses: updated.allowedStatuses })
       notifySuccess(`"${item.title}" passou para "${featureStatus[updated.status].label}". Registado com data e autor.`)
     } catch (error) {
       notifyError(error.message, error.status === 403 ? 'Acesso negado' : 'Não é possível mudar o estado')
@@ -351,20 +374,11 @@ export default function Sprints() {
         <Planning key={sprint.id} sprint={sprint} productId={productId} canPlan={can(role, 'sprintPlan')}
           onCommittedChange={(committed) => setSprints(list.map((s) => (s.id === sprint.id ? { ...s, committed } : s)))} />
       )}
-      {sprint.state === 'concluido' && <Summary sprint={sprint} summary={data.summary} base={base} />}
+      {sprint.state === 'concluido' && <Summary key={sprint.id} sprint={sprint} productId={productId} base={base} />}
 
       <Drawer opened={!!quick} onClose={() => setQuick(null)} position="right" size="md"
-        title={quick && <Text size="xs" c="dimmed" ff="monospace">{quick.id}</Text>}>
-        {quick && (
-          <Stack>
-            <Text fw={600} size="lg">{quick.title}</Text>
-            <FeatureProperties key={quick.id} feature={quick} role={role} base={base}
-              onChange={(f) => setQuick(f)} onStatusChange={(status) => moveFeature(quick, status)} />
-            <Button component={Link} to={`${base}/features/${quick.id}`} variant="light" rightSection={<Icon name="arrow_forward" size={18} />}>
-              Abrir página completa
-            </Button>
-          </Stack>
-        )}
+        title={quick && <Text size="xs" c="dimmed" ff="monospace">F-{quick.id}</Text>}>
+        {quick && <QuickFeature key={quick.id} id={quick.id} productId={productId} role={role} base={base} onMove={moveFeature} />}
       </Drawer>
     </>
   )
