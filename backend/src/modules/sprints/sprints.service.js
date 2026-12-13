@@ -40,12 +40,9 @@ async function findFeatureOr404(productId, rawFeatureId) {
     return feature;
 }
 
-function ensurePlanned(sprint) {
+function ensureNotClosed(sprint) {
     if (sprint.state === 'closed') {
         throw new HttpError(409, `O ${sprint.name} já terminou.`);
-    }
-    if (sprint.state !== 'planned') {
-        throw new HttpError(409, `O ${sprint.name} já começou. Só podes planear um sprint que ainda não começou.`);
     }
 }
 
@@ -177,7 +174,7 @@ export async function detail(productId, rawSprintId) {
 
 export async function addFeature(productId, rawSprintId, data = {}) {
     const sprint = await findSprintOr404(productId, rawSprintId);
-    ensurePlanned(sprint);
+    ensureNotClosed(sprint);
     const feature = await findFeatureOr404(productId, data.featureId);
     if (feature.sprintId === sprint.id) {
         throw new HttpError(409, `"${feature.title}" já está no ${sprint.name}`, 'featureId');
@@ -201,7 +198,7 @@ export async function addFeature(productId, rawSprintId, data = {}) {
 
 export async function removeFeature(productId, rawSprintId, rawFeatureId) {
     const sprint = await findSprintOr404(productId, rawSprintId);
-    ensurePlanned(sprint);
+    ensureNotClosed(sprint);
     const feature = await findFeatureOr404(productId, rawFeatureId);
     if (feature.sprintId !== sprint.id) {
         throw new HttpError(404, `"${feature.title}" não está no ${sprint.name}`);
