@@ -3281,10 +3281,10 @@ paths:
   /products/{productId}/sprints/{sprintId}/features:
     post:
       tags: [Sprints]
-      summary: Associa uma funcionalidade ao sprint planeado
+      summary: Associa uma funcionalidade ao sprint
       description: >
-        Só para o Product Manager e só num sprint que ainda não começou. A funcionalidade
-        não pode estar noutro sprint, não pode estar concluída e tem de ter story points.
+        Só para o Product Manager, num sprint planeado ou ativo, mas não num que já terminou.
+        A funcionalidade não pode estar noutro sprint, não pode estar concluída e tem de ter story points.
         Se o total passar a capacidade do sprint, só guarda com confirm a true.
         Devolve o Sprint Backlog atualizado.
       parameters:
@@ -3327,7 +3327,7 @@ paths:
                 field: null
         '409':
           description: >
-            A funcionalidade já está noutro sprint (field featureId), o sprint já começou,
+            A funcionalidade já está noutro sprint (field featureId), o sprint já terminou,
             ou a capacidade é ultrapassada sem confirmação (field confirm)
           content:
             application/json:
@@ -3348,10 +3348,10 @@ paths:
   /products/{productId}/sprints/{sprintId}/features/{featureId}:
     delete:
       tags: [Sprints]
-      summary: Retira uma funcionalidade do sprint planeado
+      summary: Retira uma funcionalidade do sprint
       description: >
-        Só para o Product Manager e só num sprint que ainda não começou. A funcionalidade
-        volta ao Product Backlog. Devolve o Sprint Backlog atualizado.
+        Só para o Product Manager, num sprint planeado ou ativo, mas não num que já terminou.
+        A funcionalidade volta ao Product Backlog. Devolve o Sprint Backlog atualizado.
       parameters:
         - $ref: '#/components/parameters/ProductId'
         - $ref: '#/components/parameters/SprintId'
@@ -3379,13 +3379,13 @@ paths:
                 error: '"Aplicação móvel offline" não está no Sprint 15'
                 field: null
         '409':
-          description: O sprint já começou
+          description: O sprint já terminou
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               example:
-                error: O Sprint 14 já começou. Só podes planear um sprint que ainda não começou.
+                error: O Sprint 13 já terminou.
                 field: null
 
   /products/{productId}/progress:

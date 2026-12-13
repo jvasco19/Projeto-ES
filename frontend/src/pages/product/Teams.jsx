@@ -138,8 +138,7 @@ function MilestoneModal({ milestone, onClose, onSave }) {
 function TeamCard({ team, members, canManage, onEdit, onDelete, onAdd, onRemove }) {
   const ratio = team.capacity > 0 ? team.load / team.capacity : 0
   const full = team.capacity > 0 && team.load >= team.capacity
-  // as equipas são de developers
-  const outside = members.filter((m) => m.role === 'developer' && m.teamId !== team.id)
+  const outside = members.filter((m) => m.teamId !== team.id)
   return (
     <Card>
       <Group justify="space-between" wrap="nowrap">

@@ -590,12 +590,21 @@ export default function Sprints() {
         actions={actions}
       />
 
-      {sprint.state === 'ativo' && (
-        <Board items={boardItems.filter((i) => String(i.sprintId) === sprint.id)} onOpen={openQuick} onMove={moveFeature} />
+      {sprint.state !== 'concluido' && (
+        <Board
+          items={boardItems
+            .filter((i) => String(i.sprintId) === sprint.id)
+            .map((i) => (sprint.state === 'planeado' ? { ...i, canMove: false } : i))}
+          onOpen={openQuick} onMove={moveFeature} />
       )}
       {sprint.state === 'planeado' && (
-        <Planning key={sprint.id} sprint={sprint} productId={productId} canPlan={can(role, 'sprintPlan')}
-          onCommittedChange={(committed) => setSprints(list.map((s) => (s.id === sprint.id ? { ...s, committed } : s)))} />
+        <div style={{ marginTop: 24 }}>
+          <Planning key={sprint.id} sprint={sprint} productId={productId} canPlan={can(role, 'sprintPlan')}
+            onCommittedChange={async (committed) => {
+              setSprints(list.map((s) => (s.id === sprint.id ? { ...s, committed } : s)))
+              setItems((await api(`/products/${productId}/board`)).features)
+            }} />
+        </div>
       )}
       {sprint.state === 'concluido' && <Summary key={sprint.id} sprint={sprint} productId={productId} base={base} />}
 
