@@ -23,7 +23,7 @@ export async function findMilestonesWork(productId) {
                 COALESCE(SUM(f.story_points) FILTER (WHERE f.status = 'done'), 0)::int AS "donePoints"
            FROM milestones m
            LEFT JOIN releases r ON r.milestone_id = m.id
-           LEFT JOIN features f ON f.release_id = r.id
+           LEFT JOIN features f ON f.release_id = r.id AND f.archived_at IS NULL
           WHERE m.product_id = $1
           GROUP BY m.id
           ORDER BY m.due_date, m.id`,

@@ -35,6 +35,11 @@ export async function addFeature(req, res) {
     res.json(release);
 }
 
+export async function changeFeatureDates(req, res) {
+    const release = await service.changeFeatureDates(req.member.productId, req.params.releaseId, req.params.featureId, req.body);
+    res.json(release);
+}
+
 export async function removeFeature(req, res) {
     const release = await service.removeFeature(req.member.productId, req.params.releaseId, req.params.featureId);
     res.json(release);

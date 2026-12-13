@@ -46,7 +46,7 @@ export async function findRelease(productId, releaseId) {
 export async function findPlannedFeatures(productId) {
     const { rows } = await query(
         `${FEATURE_SELECT}
-          WHERE f.product_id = $1 AND f.release_id IS NOT NULL
+          WHERE f.product_id = $1 AND f.release_id IS NOT NULL AND f.archived_at IS NULL
           ORDER BY f.start_date NULLS LAST, f.id`,
         [productId]
     );
@@ -76,11 +76,18 @@ export async function addToRelease(featureId, release) {
     await query(
         `UPDATE features
             SET release_id = $1,
-                start_date = COALESCE(start_date, $2::date),
-                end_date   = COALESCE(end_date, $3::date),
+                start_date = COALESCE((SELECT start_date FROM sprints WHERE id = features.sprint_id), $2::date),
+                end_date   = COALESCE((SELECT end_date FROM sprints WHERE id = features.sprint_id), $3::date),
                 updated_at = now()
           WHERE id = $4`,
         [release.id, release.startDate, release.endDate, featureId]
+    );
+}
+
+export async function changeFeatureDates(featureId, startDate, endDate) {
+    await query(
+        'UPDATE features SET start_date = $1, end_date = $2, updated_at = now() WHERE id = $3',
+        [startDate, endDate, featureId]
     );
 }
 
@@ -104,7 +111,7 @@ export async function findRoadmapItems(productId) {
                 END AS term
            FROM features f
            JOIN releases r ON r.id = f.release_id
-          WHERE f.product_id = $1
+          WHERE f.product_id = $1 AND f.archived_at IS NULL
           ORDER BY r.end_date NULLS LAST, r.id, f.start_date NULLS LAST, f.id`,
         [productId]
     );

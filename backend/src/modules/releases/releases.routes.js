@@ -49,6 +49,12 @@ releasesRouter.post('/products/:productId/releases/:releaseId/features',
     controller.addFeature
 );
 
+releasesRouter.patch('/products/:productId/releases/:releaseId/features/:featureId',
+    requireAuth,
+    requireRole('project_manager'),
+    controller.changeFeatureDates
+);
+
 releasesRouter.delete('/products/:productId/releases/:releaseId/features/:featureId',
     requireAuth,
     requireRole('project_manager'),

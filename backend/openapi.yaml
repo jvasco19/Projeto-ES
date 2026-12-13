@@ -3697,7 +3697,7 @@ paths:
       summary: Associa uma funcionalidade a uma release
       description: >
         Só para o Project Manager e só numa release que ainda não foi lançada. A funcionalidade
-        não pode estar noutra release. Se não tiver datas, fica com as datas da release.
+        não pode estar noutra release. Fica com as datas do seu sprint ou, sem sprint, com as da release.
         Se a funcionalidade veio de um pedido aprovado, o pedido passa a planned.
         Devolve o detalhe da release atualizado.
       parameters:
@@ -3750,6 +3750,71 @@ paths:
                     field: null
 
   /products/{productId}/releases/{releaseId}/features/{featureId}:
+    patch:
+      tags: [Releases]
+      summary: Muda as datas de uma funcionalidade da release
+      description: >
+        Só para o Project Manager e só numa release que ainda não foi lançada. As datas da
+        funcionalidade são independentes das datas da release e do sprint. Devolve o detalhe
+        da release atualizado.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/ReleaseId'
+        - $ref: '#/components/parameters/FeatureId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [startDate, endDate]
+              properties:
+                startDate:
+                  type: string
+                  format: date
+                  example: '2027-01-10'
+                endDate:
+                  type: string
+                  format: date
+                  example: '2027-01-24'
+      responses:
+        '200':
+          description: Datas guardadas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleaseDetail'
+        '400':
+          description: Id inválido, data inválida ou fim antes do início
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: A funcionalidade tem de terminar depois de começar
+                field: endDate
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotReleasePlanner'
+        '404':
+          description: A release ou a funcionalidade não existem, ou a funcionalidade não está nesta release
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: '"Relatório de comissões por vendedor" não está na release v3.1'
+                field: null
+        '409':
+          description: A release já foi lançada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: A release v2.5 já foi lançada. Já não podes mudar as funcionalidades.
+                field: null
     delete:
       tags: [Releases]
       summary: Retira uma funcionalidade de uma release
