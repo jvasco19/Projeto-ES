@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ActionIcon, Button, Card, Chip, Group, Modal, NumberInput, Select, Stack, Table, Text, TextInput, Textarea } from '@mantine/core'
+import { ActionIcon, Badge, Button, Card, Chip, Group, Modal, NumberInput, Select, Stack, Table, Text, TextInput, Textarea } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { Icon } from '../../components/Icon.jsx'
 import { Empty, PageHeader, PageLoader, StatusBadge } from '../../components/ui.jsx'
@@ -95,6 +95,8 @@ export default function Backlog() {
   const [titleError, setTitleError] = useState(null)
   const [creating, setCreating] = useState(false)
   const [filters, setFilters] = useState(emptyFilters)
+  const [suggestion, setSuggestion] = useState(null)
+  const [suggesting, setSuggesting] = useState(false)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
 
   if (backlogApi.loading) return <PageLoader rows={1} />
@@ -161,6 +163,33 @@ export default function Backlog() {
     }
   }
 
+  async function suggest() {
+    setSuggesting(true)
+    try {
+      setSuggestion(await api(`/products/${productId}/backlog/suggestion`, { method: 'POST' }))
+    } catch (error) {
+      notifyError(error.message, 'Não foi possível sugerir uma ordem')
+    } finally {
+      setSuggesting(false)
+    }
+  }
+
+  async function acceptSuggestion() {
+    try {
+      const items = suggestion.map((f) => ({ id: f.id, impact: f.impact, effort: f.effort }))
+      setItems(await api(`/products/${productId}/backlog/order`, { method: 'PUT', body: { items } }))
+      setSuggestion(null)
+      notifySuccess('Sugestão aceite. O backlog foi reordenado.')
+    } catch (error) {
+      notifyError(error.message, 'Não foi possível aplicar a sugestão')
+    }
+  }
+
+  function rejectSuggestion() {
+    setSuggestion(null)
+    notifySuccess('Sugestão recusada. A ordem do backlog não mudou.')
+  }
+
   async function onDragEnd({ active, over }) {
     if (!over || active.id === over.id) return
     const from = list.findIndex((f) => f.id === active.id)
@@ -182,7 +211,12 @@ export default function Backlog() {
       <PageHeader
         title="Product Backlog"
         description="O que a equipa deve fazer primeiro. Arrasta para reordenar à mão ou ajusta impacto e esforço (1 a 10)."
-        actions={canEdit && <Button leftSection={<Icon name="add" size={18} />} onClick={openNew}>Nova funcionalidade</Button>}
+        actions={canEdit && (
+          <Group gap="sm">
+            <Button variant="light" color="violet" leftSection={<Icon name="auto_awesome" size={18} />} loading={suggesting} onClick={suggest}>Sugerir prioridades</Button>
+            <Button leftSection={<Icon name="add" size={18} />} onClick={openNew}>Nova funcionalidade</Button>
+          </Group>
+        )}
       />
 
       <Group gap="sm" mb="md" wrap="wrap" display={list.length ? undefined : 'none'}>
@@ -267,6 +301,29 @@ export default function Backlog() {
           <Group justify="flex-end">
             <Button variant="default" onClick={closeNew}>Cancelar</Button>
             <Button loading={creating} onClick={create}>Adicionar ao backlog</Button>
+          </Group>
+        </Stack>
+      </Modal>
+
+      <Modal opened={!!suggestion} onClose={rejectSuggestion} title="Ordem sugerida pela IA" size="lg">
+        <Stack>
+          {suggestion?.map((f, i) => (
+            <Group key={f.id} wrap="nowrap" align="flex-start">
+              <Badge variant="light" circle size="lg">{i + 1}</Badge>
+              <div>
+                <Text size="sm" fw={500}>F-{f.id} · {f.title}</Text>
+                <Text size="xs" c="dimmed">
+                  Impacto {f.currentImpact ?? '—'} → {f.impact} · esforço {f.currentEffort ?? '—'} → {f.effort}
+                  {f.dependsOn.length > 0 && ` · depende de ${f.dependsOn.map((id) => `F-${id}`).join(', ')}`}
+                </Text>
+                <Text size="sm">{f.reason}</Text>
+              </div>
+            </Group>
+          ))}
+          <Text size="xs" c="dimmed">Ao aceitar, ficam guardados esta ordem e o impacto e o esforço sugeridos para todas as funcionalidades.</Text>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={rejectSuggestion}>Recusar</Button>
+            <Button onClick={acceptSuggestion}>Aceitar</Button>
           </Group>
         </Stack>
       </Modal>

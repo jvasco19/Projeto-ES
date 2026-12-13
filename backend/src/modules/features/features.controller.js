@@ -43,3 +43,13 @@ export async function changePosition(req, res) {
     const list = await service.changePosition(req.member.productId, req.params.featureId, req.body);
     res.json(list);
 }
+
+export async function suggestion(req, res) {
+    const order = await service.suggestion(req.member.productId);
+    res.json(order);
+}
+
+export async function acceptOrder(req, res) {
+    const list = await service.acceptOrder(req.member.productId, req.body);
+    res.json(list);
+}

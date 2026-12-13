@@ -2,7 +2,7 @@ INSERT INTO story_versions (story_id, version_number, role, goal, benefit, chang
 SELECT s.id, 1, s.role, s.goal, s.benefit, 'Versão inicial', s.created_by, s.created_at
 FROM user_stories s
 JOIN features f ON f.id = s.feature_id
-WHERE f.title <> 'Exportação de relatórios para Excel';
+WHERE f.title <> 'Exportação de relatórios para Excel' AND s.state = 'confirmed';
 
 INSERT INTO story_versions (story_id, version_number, role, goal, benefit, criteria, change, changed_by, created_at)
 SELECT s.id, v.version_number, s.role, s.goal, s.benefit, v.criteria, v.change, s.created_by, now() - v.days_ago * interval '1 day'
