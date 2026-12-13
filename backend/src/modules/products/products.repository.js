@@ -1,4 +1,4 @@
-import { pool } from '../../db/pool.js';
+import { pool, query } from '../../db/pool.js';
 
 export async function createWithOwner({ name, description, linkToken }, userId) {
     const client = await pool.connect();
@@ -23,4 +23,28 @@ export async function createWithOwner({ name, description, linkToken }, userId) 
     } finally {
         client.release();
     }
+}
+export async function findByLinkToken(token) {
+    const { rows } = await query(
+        'SELECT id, name, description, color FROM products WHERE link_token = $1',
+        [token]
+    );
+    return rows[0] ?? null;
+}
+
+export async function findMemberRole(productId, userId) {
+    const { rows } = await query(
+        'SELECT role FROM product_members WHERE product_id = $1 AND user_id = $2',
+        [productId, userId]
+    );
+    return rows[0]?.role ?? null;
+}
+
+export async function addCustomer(productId, userId) {
+    await query(
+        `INSERT INTO product_members (product_id, user_id, role)
+         VALUES ($1, $2, 'customer')
+         ON CONFLICT DO NOTHING`,
+        [productId, userId]
+    );
 }

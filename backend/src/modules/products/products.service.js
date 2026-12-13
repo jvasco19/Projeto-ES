@@ -19,3 +19,23 @@ export async function create(userId, data = {}) {
 
     return repo.createWithOwner({ name, description, linkToken: newLinkToken(name) }, userId);
 }
+async function findByLinkOr404(token) {
+    const product = typeof token === 'string' && token ? await repo.findByLinkToken(token) : null;
+    if (!product) throw new HttpError(404, 'Este link já não é válido');
+    return product;
+}
+
+export async function findByLink(token) {
+    const product = await findByLinkOr404(token);
+    return { id: product.id, name: product.name, description: product.description, color: product.color };
+}
+
+export async function joinByLink(userId, token) {
+    const product = await findByLinkOr404(token);
+    let role = await repo.findMemberRole(product.id, userId);
+    if (!role) {
+        await repo.addCustomer(product.id, userId);
+        role = 'customer';
+    }
+    return { id: product.id, name: product.name, role };
+}

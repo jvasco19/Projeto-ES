@@ -18,7 +18,8 @@ export async function findById(id){
 
 export async function findProductsOfUser(userId) {
     const { rows } = await query(
-        `SELECT p.id, p.name, p.color, pm.role
+        `SELECT p.id, p.name, p.color, pm.role,
+                CASE WHEN pm.role <> 'customer' THEN p.link_token END AS "linkToken"
            FROM product_members pm
            JOIN products p ON p.id = pm.product_id
           WHERE pm.user_id = $1
