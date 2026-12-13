@@ -176,8 +176,8 @@ export default function Backlog() {
 
   async function acceptSuggestion() {
     try {
-      const ids = suggestion.map((f) => f.id)
-      setItems(await api(`/products/${productId}/backlog/order`, { method: 'PUT', body: { ids } }))
+      const items = suggestion.map((f) => ({ id: f.id, impact: f.impact, effort: f.effort }))
+      setItems(await api(`/products/${productId}/backlog/order`, { method: 'PUT', body: { items } }))
       setSuggestion(null)
       notifySuccess('Sugestão aceite. O backlog foi reordenado.')
     } catch (error) {
@@ -312,12 +312,15 @@ export default function Backlog() {
               <Badge variant="light" circle size="lg">{i + 1}</Badge>
               <div>
                 <Text size="sm" fw={500}>F-{f.id} · {f.title}</Text>
-                <Text size="xs" c="dimmed">Impacto {f.impact} · esforço {f.effort}</Text>
+                <Text size="xs" c="dimmed">
+                  Impacto {f.currentImpact ?? '—'} → {f.impact} · esforço {f.currentEffort ?? '—'} → {f.effort}
+                  {f.dependsOn.length > 0 && ` · depende de ${f.dependsOn.map((id) => `F-${id}`).join(', ')}`}
+                </Text>
                 <Text size="sm">{f.reason}</Text>
               </div>
             </Group>
           ))}
-          <Text size="xs" c="dimmed">As funcionalidades concluídas ou sem impacto e esforço ficam no fim, pela ordem atual.</Text>
+          <Text size="xs" c="dimmed">Ao aceitar, ficam guardados esta ordem e o impacto e o esforço sugeridos para todas as funcionalidades.</Text>
           <Group justify="flex-end">
             <Button variant="default" onClick={rejectSuggestion}>Recusar</Button>
             <Button onClick={acceptSuggestion}>Aceitar</Button>
