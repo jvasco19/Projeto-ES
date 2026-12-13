@@ -6,7 +6,12 @@ import { Logo } from '../../components/ui.jsx'
 import { saveSession } from '../../lib/auth.js'
 import { api } from '../../lib/api.js'
 import { useApi } from '../../data/useApi.js'
-const emailPattern = /^\S+@\S+\.\S+$/
+// email com texto antes e depois do @, um ponto no domínio e sem espaços
+function isEmail(value) {
+  const at = value.indexOf('@')
+  const domain = value.slice(at + 1)
+  return !value.includes(' ') && at > 0 && at === value.lastIndexOf('@') && domain.indexOf('.') > 0 && !domain.endsWith('.')
+}
 
 function AuthFrame({ title, description, children, footer }) {
   return (
@@ -70,7 +75,7 @@ export function Login() {
   function onSubmit(e) {
     e.preventDefault()
     const err = {}
-    if (!emailPattern.test(form.email)) err.email = 'Introduz um email válido'
+    if (!isEmail(form.email)) err.email = 'Introduz um email válido'
     if (!form.password) err.password = 'Introduz a palavra-passe'
     setErrors(err)
     if (!Object.keys(err).length) submit(form, setErrors)
@@ -109,7 +114,7 @@ export function Register() {
     e.preventDefault()
     const err = {}
     if (!form.name.trim()) err.name = 'Introduz o teu nome'
-    if (!emailPattern.test(form.email)) err.email = 'Introduz um email válido'
+    if (!isEmail(form.email)) err.email = 'Introduz um email válido'
     if (form.password.length < 8) err.password = 'A palavra-passe precisa de pelo menos 8 caracteres'
     setErrors(err)
     if (!Object.keys(err).length) submit(form, setErrors)

@@ -99,13 +99,15 @@ export async function findPublicRequest(productId, requestId) {
 }
 
 // regista o voto se o utilizador já tiver votado não faz nada
+// devolve false se o utilizador já tinha votado
 export async function insertVote(requestId, userId) {
-    await query(
+    const { rowCount } = await query(
         `INSERT INTO request_votes (request_id, user_id)
          VALUES ($1, $2)
          ON CONFLICT (request_id, user_id) DO NOTHING`,
         [requestId, userId]
     );
+    return rowCount > 0;
 }
 
 // retira o voto se o utilizador não tiver votado não faz nada
@@ -191,4 +193,24 @@ export async function deleteSubmitted(requestId) {
     } finally {
         client.release();
     }
+}
+
+// avança o pedido de onde veio a funcionalidade e regista a mudança de estado
+// só muda se o pedido estiver num dos estados de partida
+export async function advanceRequestOfFeature(featureId, toStatus, fromStatuses, userId) {
+    await query(
+        `WITH current AS (
+            SELECT fr.id, fr.status
+              FROM feature_requests fr
+              JOIN features f ON f.request_id = fr.id
+             WHERE f.id = $1 AND fr.status = ANY($3::request_status[])
+         ), changed AS (
+            UPDATE feature_requests
+               SET status = $2, updated_at = now()
+             WHERE id IN (SELECT id FROM current)
+         )
+         INSERT INTO request_status_changes (request_id, from_status, to_status, changed_by)
+         SELECT id, status, $2, $4 FROM current`,
+        [featureId, toStatus, fromStatuses, userId]
+    );
 }

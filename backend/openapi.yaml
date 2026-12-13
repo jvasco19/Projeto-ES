@@ -248,8 +248,8 @@ paths:
       tags: [Pedidos]
       summary: Vota num pedido público
       description: >
-        Só para clientes do produto. Cada cliente tem no máximo um voto por pedido:
-        votar outra vez não dá erro e não conta um segundo voto. Não é possível votar
+        Só para clientes do produto. Cada cliente tem no máximo um voto por pedido, e
+        votar outra vez dá 409 sem contar um segundo voto. Não é possível votar
         no próprio pedido. A partir do voto, o cliente recebe as mudanças de estado
         do pedido nas notificações.
       responses:
@@ -284,7 +284,7 @@ paths:
                 error: Pedido não encontrado
                 field: null
         '409':
-          description: O pedido é do próprio cliente
+          description: O pedido é do próprio cliente ou o cliente já votou nele
           content:
             application/json:
               schema:
@@ -448,6 +448,110 @@ paths:
               example:
                 error: A equipa já começou a analisar este pedido, por isso já não o podes alterar
                 field: null
+
+  /requests/{requestId}/attachments:
+    post:
+      tags: [Área do cliente]
+      summary: Anexa um ficheiro a um pedido
+      description: >
+        Só para o autor do pedido. Um ficheiro por pedido de envio, no campo file. Formatos
+        permitidos PNG, JPG, PDF, DOCX e TXT, até 5 MB.
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: integer
+          example: 8
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Anexo guardado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    example: '12'
+                  fileName:
+                    type: string
+                    example: erro no ecrã.png
+        '400':
+          description: Sem ficheiro, formato não permitido, mais de 5 MB ou mais de um ficheiro
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: O ficheiro tem mais de 5 MB
+                field: file
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O pedido não é deste cliente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: O pedido não existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /attachments/{attachmentId}:
+    get:
+      tags: [Área do cliente]
+      summary: Abre um anexo
+      description: Para o autor do pedido e para a equipa do produto. Os outros clientes levam 403.
+      parameters:
+        - name: attachmentId
+          in: path
+          required: true
+          schema:
+            type: integer
+          example: 12
+      responses:
+        '200':
+          description: O ficheiro, com o tipo original
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Id inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Não tem acesso a este anexo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: O anexo ou o ficheiro já não existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
   /me/requests:
     get:
@@ -1052,9 +1156,11 @@ paths:
       tags: [Funcionalidades]
       summary: Muda o estado da funcionalidade um passo para a frente ou para trás
       description: >
-        Só para developers da equipa da funcionalidade. Não se pode saltar estados
+        Para os developers da equipa da funcionalidade e para quem for o responsável por ela,
+        seja qual for o papel. Não se pode saltar estados
         no fluxo todo, in_progress, in_review, done. A mudança fica registada com a
-        data e o autor. Devolve a funcionalidade atualizada, com o histórico.
+        data e o autor. Quando passa a done, o pedido de onde veio fica delivered.
+        Devolve a funcionalidade atualizada, com o histórico.
       parameters:
         - $ref: '#/components/parameters/ProductId'
         - $ref: '#/components/parameters/FeatureId'
@@ -1084,14 +1190,13 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           description: >
-            O utilizador não é developer, ou a funcionalidade é de outra equipa
-            ou não tem equipa
+            O utilizador não é o responsável pela funcionalidade nem developer da equipa dela
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               example:
-                error: Esta funcionalidade está atribuída a outra equipa
+                error: Só os developers da equipa da funcionalidade e o responsável mudam o estado
                 field: null
         '404':
           $ref: '#/components/responses/FeatureNotFound'
@@ -1207,8 +1312,9 @@ paths:
       tags: [Funcionalidades]
       summary: Muda o responsável da funcionalidade
       description: >
-        O Project Manager escolhe qualquer pessoa da equipa da funcionalidade, ou null para a
-        deixar sem responsável; a funcionalidade tem de ter equipa. Um developer só se pode
+        O Project Manager escolhe um developer da equipa da funcionalidade, ou null para a
+        deixar sem responsável; a funcionalidade tem de ter equipa e só os developers podem ser
+        responsáveis. Um developer só se pode
         atribuir a si próprio, se for da equipa da funcionalidade e ela não tiver responsável,
         e só pode tirar-se a si próprio. Devolve a funcionalidade atualizada.
       parameters:
@@ -1266,7 +1372,7 @@ paths:
       tags: [Funcionalidades]
       summary: Estima a funcionalidade em story points
       description: >
-        Para o Product Manager e os developers. Aceita valores da sequência de Fibonacci
+        Só para os developers, porque no Scrum estima quem faz o trabalho. Aceita valores da sequência de Fibonacci
         (1, 2, 3, 5, 8, 13, 21, 34) ou null para tirar a estimativa. Devolve a funcionalidade atualizada.
       parameters:
         - $ref: '#/components/parameters/ProductId'
@@ -2216,8 +2322,10 @@ paths:
       tags: [Análise de pedidos]
       summary: Aprova um pedido em análise
       description: >
-        O pedido passa a approved e fica disponível para entrar no Product Backlog.
-        A mudança fica registada e o cliente recebe a notificação.
+        O pedido passa a approved e entra no fim do Product Backlog como uma funcionalidade
+        ligada ao pedido, com o mesmo título e descrição. A mudança fica registada e o cliente
+        recebe a notificação. Depois, o pedido passa a planned quando a funcionalidade entra
+        numa release e a delivered quando a funcionalidade é concluída.
       responses:
         '200':
           description: Pedido aprovado
@@ -2329,7 +2437,7 @@ paths:
     post:
       tags: [Produtos]
       summary: Cria um produto
-      description: Quem cria o produto fica como Product Manager. É gerado o link para os clientes.
+      description: Quem cria o produto fica como Project Manager. É gerado o link para os clientes.
       requestBody:
         required: true
         content:
@@ -2679,6 +2787,59 @@ paths:
         '404':
           $ref: '#/components/responses/ProductNotFound'
 
+    post:
+      tags: [Sprints]
+      summary: Cria um sprint
+      description: >
+        Só para o Project Manager. O sprint fica planeado até à data de início, que não pode já ter
+        passado. As datas não podem coincidir com as de outro sprint do produto.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SprintInput'
+      responses:
+        '201':
+          description: Sprint criado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sprint'
+        '400':
+          description: Nome em falta, data inválida ou no passado, fim antes do início ou capacidade inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: A data de início já passou
+                field: startDate
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O utilizador não é Project Manager deste produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Nao tens permissao para esta acao
+                field: null
+        '404':
+          $ref: '#/components/responses/ProductNotFound'
+        '409':
+          description: Já existe um sprint com esse nome ou as datas coincidem com outro sprint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Já existe um sprint com esse nome
+                field: name
+
   /products/{productId}/sprints/{sprintId}:
     get:
       tags: [Sprints]
@@ -2705,6 +2866,140 @@ paths:
           $ref: '#/components/responses/NotTeamMember'
         '404':
           $ref: '#/components/responses/SprintNotFound'
+    patch:
+      tags: [Sprints]
+      summary: Edita um sprint
+      description: >
+        Só para o Project Manager. Os campos que não forem enviados mantêm o valor atual. Depois de o
+        sprint começar já não muda a data de início, e a data de fim não pode ficar no passado. Um
+        sprint terminado já não muda. As datas não podem coincidir com as de outro sprint do produto.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/SprintId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SprintUpdate'
+      responses:
+        '200':
+          description: Sprint atualizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sprint'
+        '400':
+          description: Nome vazio, data inválida ou no passado, fim antes do início ou capacidade inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: O Sprint 14 já começou, por isso a data de início já não muda
+                field: startDate
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O utilizador não é Project Manager deste produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Nao tens permissao para esta acao
+                field: null
+        '404':
+          $ref: '#/components/responses/SprintNotFound'
+        '409':
+          description: O sprint já terminou, já existe um sprint com esse nome ou as datas coincidem com outro sprint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: O Sprint 13 já terminou. Já não podes alterá-lo.
+                field: null
+    delete:
+      tags: [Sprints]
+      summary: Apaga um sprint que ainda não começou
+      description: >
+        Só para o Project Manager. As funcionalidades do sprint voltam ao Product Backlog sem sprint.
+        Um sprint que já começou ou terminou não pode ser apagado, porque faz parte do histórico.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/SprintId'
+      responses:
+        '204':
+          description: Sprint apagado
+        '400':
+          $ref: '#/components/responses/InvalidSprintId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O utilizador não é Project Manager deste produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Nao tens permissao para esta acao
+                field: null
+        '404':
+          $ref: '#/components/responses/SprintNotFound'
+        '409':
+          description: O sprint já começou
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: O Sprint 14 já começou. Só podes apagar um sprint que ainda não começou.
+                field: null
+
+
+  /products/{productId}/sprints/{sprintId}/start:
+    post:
+      tags: [Sprints]
+      summary: Inicia um sprint planeado antes da data de início
+      description: >
+        Só para o Project Manager. Sem isto o sprint começa sozinho na data de início. Ao iniciar,
+        a data de início passa a ser hoje e a data de fim mantém-se. Só pode haver um sprint a
+        decorrer de cada vez.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/SprintId'
+      responses:
+        '200':
+          description: Sprint iniciado, com o estado active
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sprint'
+        '400':
+          $ref: '#/components/responses/InvalidSprintId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O utilizador não é Project Manager deste produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Nao tens permissao para esta acao
+                field: null
+        '404':
+          $ref: '#/components/responses/SprintNotFound'
+        '409':
+          description: O sprint já começou ou outro sprint ainda está a decorrer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: O Sprint 14 ainda está a decorrer até 2026-12-19. Só pode haver um sprint a decorrer de cada vez.
+                field: null
 
   /products/{productId}/sprints/{sprintId}/features:
     post:
@@ -2950,6 +3245,59 @@ paths:
         '404':
           $ref: '#/components/responses/ProductNotFound'
 
+    post:
+      tags: [Releases]
+      summary: Cria uma release
+      description: >
+        Só para o Project Manager. A release começa como planeada. A milestone é opcional e tem de
+        ser do mesmo produto.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReleaseInput'
+      responses:
+        '201':
+          description: Release criada, ainda sem funcionalidades
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Release'
+        '400':
+          description: Nome em falta, data inválida, fim antes do início ou milestone de outro produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: A release tem de terminar depois de começar
+                field: endDate
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O utilizador não é Project Manager deste produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Nao tens permissao para esta acao
+                field: null
+        '404':
+          $ref: '#/components/responses/ProductNotFound'
+        '409':
+          description: Já existe uma release com esse nome
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Já existe uma release com esse nome
+                field: name
+
   /products/{productId}/releases/{releaseId}:
     get:
       tags: [Releases]
@@ -2975,6 +3323,96 @@ paths:
           $ref: '#/components/responses/NotTeamMember'
         '404':
           $ref: '#/components/responses/ReleaseNotFound'
+    patch:
+      tags: [Releases]
+      summary: Edita uma release
+      description: >
+        Só para o Project Manager. Os campos que não forem enviados mantêm o valor atual. O estado
+        pode passar a planned, in_progress ou done. Para tirar a milestone envia milestoneId a null.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/ReleaseId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReleaseUpdate'
+      responses:
+        '200':
+          description: Release atualizada, com as funcionalidades
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Release'
+        '400':
+          description: Nome vazio, data inválida, fim antes do início, estado inválido ou milestone de outro produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Estado inválido
+                field: status
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O utilizador não é Project Manager deste produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Nao tens permissao para esta acao
+                field: null
+        '404':
+          $ref: '#/components/responses/ReleaseNotFound'
+        '409':
+          description: Já existe uma release com esse nome
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Já existe uma release com esse nome
+                field: name
+    delete:
+      tags: [Releases]
+      summary: Apaga uma release que ainda não foi lançada
+      description: >
+        Só para o Project Manager. As funcionalidades da release ficam por planear. Uma release
+        lançada (done) não pode ser apagada, porque faz parte do histórico de entregas.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/ReleaseId'
+      responses:
+        '204':
+          description: Release apagada
+        '400':
+          $ref: '#/components/responses/InvalidReleaseId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O utilizador não é Project Manager deste produto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Nao tens permissao para esta acao
+                field: null
+        '404':
+          $ref: '#/components/responses/ReleaseNotFound'
+        '409':
+          description: A release já foi lançada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: A release v2.5 já foi lançada e faz parte do histórico. Não pode ser apagada.
+                field: null
+
 
   /products/{productId}/releases/{releaseId}/features:
     post:
@@ -2983,6 +3421,7 @@ paths:
       description: >
         Só para o Project Manager e só numa release que ainda não foi lançada. A funcionalidade
         não pode estar noutra release. Se não tiver datas, fica com as datas da release.
+        Se a funcionalidade veio de um pedido aprovado, o pedido passa a planned.
         Devolve o detalhe da release atualizado.
       parameters:
         - $ref: '#/components/parameters/ProductId'
@@ -3878,9 +4317,14 @@ components:
           type: string
           nullable: true
           example: Rui Matos
+        sprintId:
+          type: string
+          nullable: true
+          description: Sprint da funcionalidade. O board mostra só as do sprint a decorrer.
+          example: '2'
         canMove:
           type: boolean
-          description: true se quem pede é developer da equipa da funcionalidade
+          description: true se quem pede é o responsável pela funcionalidade ou developer da equipa dela
           example: true
 
     Board:
@@ -4489,7 +4933,7 @@ components:
           example: atl-3F9A1C
         role:
           type: string
-          enum: [product_manager]
+          enum: [project_manager]
 
     UpdateProductInput:
       type: object
@@ -4600,6 +5044,98 @@ components:
       type: string
       description: Calculado pelas datas do sprint
       enum: [planned, active, closed]
+
+    SprintInput:
+      type: object
+      required: [name, startDate, endDate, capacity]
+      properties:
+        name:
+          type: string
+          example: Sprint 16
+        goal:
+          type: string
+          nullable: true
+          example: Relatórios agendados
+        startDate:
+          type: string
+          format: date
+          example: '2027-01-04'
+        endDate:
+          type: string
+          format: date
+          example: '2027-01-17'
+        capacity:
+          type: integer
+          minimum: 1
+          description: Story points que a equipa consegue fazer no sprint
+          example: 40
+
+    ReleaseInput:
+      type: object
+      required: [name, startDate, endDate]
+      properties:
+        name:
+          type: string
+          example: v3.1
+        objective:
+          type: string
+          nullable: true
+          example: Relatórios e exportações
+        startDate:
+          type: string
+          format: date
+          example: '2027-01-04'
+        endDate:
+          type: string
+          format: date
+          example: '2027-02-28'
+        milestoneId:
+          type: integer
+          nullable: true
+          example: 1
+
+    SprintUpdate:
+      type: object
+      description: Só os campos enviados mudam
+      properties:
+        name:
+          type: string
+          example: Sprint 16
+        goal:
+          type: string
+          nullable: true
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        capacity:
+          type: integer
+          minimum: 1
+          example: 35
+
+    ReleaseUpdate:
+      type: object
+      description: Só os campos enviados mudam
+      properties:
+        name:
+          type: string
+          example: v3.1
+        objective:
+          type: string
+          nullable: true
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        milestoneId:
+          type: integer
+          nullable: true
+        status:
+          $ref: '#/components/schemas/ReleaseStatus'
 
     Sprint:
       type: object

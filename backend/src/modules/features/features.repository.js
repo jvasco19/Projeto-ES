@@ -7,7 +7,8 @@ export async function findBoard(productId) {
                 f.team_id      AS "teamId",
                 t.name         AS "teamName",
                 f.assignee_id  AS "assigneeId",
-                u.name         AS "assigneeName"
+                u.name         AS "assigneeName",
+                f.sprint_id    AS "sprintId"
            FROM features f
            LEFT JOIN teams t ON t.id = f.team_id
            LEFT JOIN users u ON u.id = f.assignee_id

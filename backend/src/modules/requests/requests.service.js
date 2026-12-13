@@ -47,9 +47,12 @@ export async function listPublic(productId, search, userId) {
 // - o macOS separa os acentos das letras (NFD), por isso juntam-se com normalize('NFC')
 // - caracteres de controlo (como 0x00) são retirados porque o PostgreSQL não os aceita
 function decodeFileName(name) {
-    const fixed = /[^\u0000-\u00ff]/.test(name) ? name : Buffer.from(name, 'latin1').toString('utf8');
+    const chars = [...name];
+    const alreadyUtf8 = chars.some((c) => c.codePointAt(0) > 0xff);
+    const fixed = alreadyUtf8 ? name : Buffer.from(name, 'latin1').toString('utf8');
     const result = fixed.includes('\uFFFD') ? name : fixed;
-    return result.replace(/[\u0000-\u001f\u007f]/g, '').normalize('NFC').slice(0, 255) || 'ficheiro';
+    const clean = [...result].filter((c) => c.codePointAt(0) > 0x1f && c.codePointAt(0) !== 0x7f).join('');
+    return clean.normalize('NFC').slice(0, 255) || 'ficheiro';
 }
 
 export async function addAttachment(userId, requestId, file) {
@@ -90,7 +93,8 @@ export async function vote(productId, rawRequestId, userId) {
         throw new HttpError(409, 'Não podes votar no teu próprio pedido');
     }
 
-    await repo.insertVote(request.id, userId);
+    const added = await repo.insertVote(request.id, userId);
+    if (!added) throw new HttpError(409, 'Já votaste neste pedido');
     const votes = await repo.countVotes(request.id);
     return { requestId: request.id, votes, votedByMe: true };
 }

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { as, login, users } from './helpers.js';
+import { query } from '../src/db/pool.js';
 
 describe('Análise de pedidos', () => {
     let pm, developer, customer, requestId;
@@ -59,6 +60,19 @@ describe('Análise de pedidos', () => {
         const res = await as(pm).post(`${base}/7/approve`);
         expect(res.status).toBe(200);
         expect(res.body.status).toBe('approved');
+    });
+
+    it('aprovar um pedido que já tem funcionalidade ligada não a repete', async () => {
+        const linkedId = (await as(customer).post('/api/products/1/requests')
+            .send({ title: 'Pedido já ligado', description: 'Descrição', category: 'reports' })).body.id;
+        await as(pm).post(`${base}/${linkedId}/review`);
+        await query('INSERT INTO features (product_id, request_id, title) VALUES (1, $1, $2)', [linkedId, 'Pedido já ligado']);
+
+        const res = await as(pm).post(`${base}/${linkedId}/approve`);
+        expect(res.status).toBe(200);
+        const { rows } = await query('SELECT id FROM features WHERE request_id = $1', [linkedId]);
+        expect(rows).toHaveLength(1);
+        await query('DELETE FROM features WHERE request_id = $1', [linkedId]);
     });
 
     it('não aprova um pedido que não está em análise', async () => {
