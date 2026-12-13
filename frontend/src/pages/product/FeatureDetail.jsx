@@ -165,12 +165,37 @@ function Criteria({ items, editable, send }) {
 function StoryTab({ feature, storyData, decision, editable, send }) {
   const { request, story, criteria } = storyData
   const [mode, setMode] = useState(null) // 'edit' | 'manual'
+  const [generating, setGenerating] = useState(false)
+  const [aiError, setAiError] = useState(null)
 
   const requestPending = request && !APPROVED_REQUEST.includes(request.status)
+  const draft = story?.state === 'draft'
 
   async function save(values) {
     await send(story ? 'PATCH' : 'POST', '', values)
     setMode(null)
+  }
+
+  async function generate() {
+    setGenerating(true)
+    setAiError(null)
+    try {
+      await send('POST', '/generate')
+      notifySuccess('Rascunho gerado. Revê-o e confirma a User Story.')
+    } catch (e) {
+      setAiError(e.message)
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  async function discard() {
+    try {
+      await send('DELETE', '')
+      notifySuccess('Rascunho descartado.')
+    } catch (e) {
+      notifyError(e.message, 'Não foi possível descartar o rascunho')
+    }
   }
 
   return (
@@ -195,27 +220,43 @@ function StoryTab({ feature, storyData, decision, editable, send }) {
             <Text size="sm">Cria a User Story para que a equipa saiba exatamente o que desenvolver.</Text>
             {editable ? (
               <Group mt="md" gap="sm">
-                <Button size="xs" variant="default" onClick={() => setMode('manual')}>Escrever manualmente</Button>
+                {request && (
+                  <Button size="xs" color="violet" leftSection={<Icon name="auto_awesome" size={16} />} loading={generating} onClick={generate}>
+                    Gerar com IA
+                  </Button>
+                )}
+                <Button size="xs" variant="default" disabled={generating} onClick={() => setMode('manual')}>Escrever manualmente</Button>
               </Group>
             ) : <Text size="sm" mt={4}>O Product Manager vai escrevê-la.</Text>}
           </Alert>
         )
       )}
+      {aiError && !story && (
+        <Alert color="red" variant="light" icon={<Icon name="error" />} title="Não foi possível gerar a User Story">
+          <Text size="sm">{aiError}</Text>
+        </Alert>
+      )}
+      {draft && editable && (
+        <StoryEditor key={story.id} initial={story} draft onSave={(values) => send('POST', '/confirm', values)} onCancel={discard} />
+      )}
       {mode === 'manual' && <StoryEditor initial={{ role: '', goal: '', benefit: '' }} onSave={save} onCancel={() => setMode(null)} />}
       {mode === 'edit' && <StoryEditor initial={story} onSave={save} onCancel={() => setMode(null)} />}
-      {story && !mode && (
+      {story && !mode && !(draft && editable) && (
         <Card>
           <Group justify="space-between" mb="sm">
-            <Text fw={600}>User Story</Text>
-            {editable && <Button variant="subtle" size="xs" leftSection={<Icon name="edit" size={16} />} onClick={() => setMode('edit')}>Editar</Button>}
+            <Group gap="xs">
+              <Text fw={600}>User Story</Text>
+              {draft && <Badge color="violet" leftSection={<Icon name="auto_awesome" size={14} />}>Rascunho por confirmar</Badge>}
+            </Group>
+            {editable && !draft && <Button variant="subtle" size="xs" leftSection={<Icon name="edit" size={16} />} onClick={() => setMode('edit')}>Editar</Button>}
           </Group>
           <Text size="lg" lh={1.5}>
             Como <b>{story.role}</b>, quero <b>{story.goal}</b>, para <b>{story.benefit}</b>.
           </Text>
         </Card>
       )}
-      {story && decision && <OfficialDecision decision={decision} />}
-      {story && <Criteria items={criteria} editable={editable} send={send} />}
+      {story && !draft && decision && <OfficialDecision decision={decision} />}
+      {story && !draft && <Criteria items={criteria} editable={editable} send={send} />}
     </Stack>
   )
 }
