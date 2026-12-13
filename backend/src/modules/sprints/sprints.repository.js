@@ -56,6 +56,7 @@ export async function findCandidates(productId, sprintId) {
            LEFT JOIN sprints s ON s.id = f.sprint_id
           WHERE f.product_id = $1
             AND f.status <> 'done'
+            AND f.archived_at IS NULL
             AND f.sprint_id IS DISTINCT FROM $2
           ORDER BY f.backlog_position NULLS LAST, f.id`,
         [productId, sprintId]
@@ -72,7 +73,7 @@ export async function findFeature(productId, featureId) {
                 COALESCE(CURRENT_DATE > s.end_date, false) AS "sprintClosed"
            FROM features f
            LEFT JOIN sprints s ON s.id = f.sprint_id
-          WHERE f.id = $1 AND f.product_id = $2`,
+          WHERE f.id = $1 AND f.product_id = $2 AND f.archived_at IS NULL`,
         [featureId, productId]
     );
     return rows[0] ?? null;

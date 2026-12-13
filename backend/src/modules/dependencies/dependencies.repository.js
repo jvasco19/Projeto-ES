@@ -49,7 +49,7 @@ export async function findOtherFeatures(productId, featureId) {
     const { rows } = await query(
         `SELECT f.id, f.title
            FROM features f
-          WHERE f.product_id = $1 AND f.id <> $2
+          WHERE f.product_id = $1 AND f.id <> $2 AND f.archived_at IS NULL
           ORDER BY f.id`,
         [productId, featureId]
     );

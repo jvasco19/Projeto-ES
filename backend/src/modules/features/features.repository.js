@@ -11,7 +11,7 @@ export async function findBoard(productId) {
            FROM features f
            LEFT JOIN teams t ON t.id = f.team_id
            LEFT JOIN users u ON u.id = f.assignee_id
-          WHERE f.product_id = $1
+          WHERE f.product_id = $1 AND f.archived_at IS NULL
           ORDER BY f.status, f.backlog_position NULLS LAST, f.id`,
         [productId]
     );
@@ -34,12 +34,18 @@ export async function findFeature(productId, featureId) {
                 t.name         AS "teamName",
                 f.assignee_id  AS "assigneeId",
                 u.name         AS "assigneeName",
+                f.release_id   AS "releaseId",
                 rel.name       AS "releaseName",
-                rel.objective  AS "releaseObjective"
+                rel.objective  AS "releaseObjective",
+                f.sprint_id    AS "sprintId",
+                s.name         AS "sprintName",
+                f.created_at   AS "createdAt",
+                f.archived_at  AS "archivedAt"
            FROM features f
            LEFT JOIN teams t ON t.id = f.team_id
            LEFT JOIN users u ON u.id = f.assignee_id
            LEFT JOIN releases rel ON rel.id = f.release_id
+           LEFT JOIN sprints s ON s.id = f.sprint_id
           WHERE f.id = $1 AND f.product_id = $2`,
         [featureId, productId]
     );
@@ -113,7 +119,7 @@ export async function findTeamWithLoad(productId, teamId) {
                 COALESCE(
                     (SELECT SUM(f.story_points)
                        FROM features f
-                      WHERE f.team_id = t.id AND f.status <> 'done'),
+                      WHERE f.team_id = t.id AND f.status <> 'done' AND f.archived_at IS NULL),
                     0
                 )::int AS "load"
            FROM teams t
@@ -164,7 +170,7 @@ const BACKLOG_SELECT = `
 export async function findBacklog(productId) {
     const { rows } = await query(
         `${BACKLOG_SELECT}
-          WHERE f.product_id = $1
+          WHERE f.product_id = $1 AND f.archived_at IS NULL
           ORDER BY f.backlog_position NULLS LAST, f.id`,
         [productId]
     );
@@ -182,7 +188,7 @@ export async function findBacklogItem(productId, featureId) {
 
 export async function findBacklogIds(productId) {
     const { rows } = await query(
-        'SELECT id FROM features WHERE product_id = $1 ORDER BY backlog_position NULLS LAST, id',
+        'SELECT id FROM features WHERE product_id = $1 AND archived_at IS NULL ORDER BY backlog_position NULLS LAST, id',
         [productId]
     );
     return rows.map((row) => row.id);
@@ -231,7 +237,7 @@ export async function updatePriority(productId, featureId, impact, effort) {
         );
         const { rows } = await client.query(
             `SELECT id FROM features
-              WHERE product_id = $1
+              WHERE product_id = $1 AND archived_at IS NULL
               ORDER BY priority DESC NULLS LAST, backlog_position NULLS LAST, id`,
             [productId]
         );
@@ -257,4 +263,41 @@ export async function saveBacklogOrder(ids) {
     } finally {
         client.release();
     }
+}
+export async function updateDetails(featureId, title, description) {
+    await query(
+        'UPDATE features SET title = $1, description = $2, updated_at = now() WHERE id = $3',
+        [title, description, featureId]
+    );
+}
+
+export async function archive(featureId, userId) {
+    await query(
+        `UPDATE features
+            SET archived_at = now(),
+                archived_by = $2,
+                backlog_position = NULL,
+                sprint_id = CASE WHEN status = 'done' THEN sprint_id END,
+                release_id = CASE WHEN status = 'done' THEN release_id END,
+                updated_at = now()
+          WHERE id = $1`,
+        [featureId, userId]
+    );
+}
+
+export async function changeAssignee(featureId, fromAssigneeId, assigneeId) {
+    const { rowCount } = await query(
+        `UPDATE features
+            SET assignee_id = $1, updated_at = now()
+          WHERE id = $2 AND assignee_id IS NOT DISTINCT FROM $3`,
+        [assigneeId, featureId, fromAssigneeId]
+    );
+    return rowCount > 0;
+}
+
+export async function changeEstimate(featureId, storyPoints) {
+    await query(
+        'UPDATE features SET story_points = $1, updated_at = now() WHERE id = $2',
+        [storyPoints, featureId]
+    );
 }
