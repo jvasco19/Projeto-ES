@@ -140,28 +140,24 @@ p {
   }
 }
 
-.rm-handle::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 3px;
-  height: 18px;
-  border-radius: 2px;
-  transform: translate(-50%, -50%);
-  background: currentColor;
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-
 /* Elementos arrastáveis do painel "Por planear" */
 .unplanned-item {
   cursor: grab;
   touch-action: none;
 }
 
-.unplanned-item[data-dragging='true'] {
+.unplanned-item[data-dragging='true'],
+.rm-feature-bar[data-leaving='true'] {
   opacity: 0.4;
+}
+
+.unplanned-column {
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.unplanned-column[data-over='true'] {
+  border-color: var(--mantine-color-stream-5);
+  box-shadow: 0 0 0 4px var(--mantine-color-stream-light);
 }
 
 /* Cartões que levam a outra página */
@@ -177,40 +173,231 @@ p {
 }
 
 /* Roadmap por funcionalidade */
-.rm-grid {
-  display: grid;
-  grid-template-columns: 260px 1fr;
+.rm-timeline {
+  cursor: grab;
+  user-select: none;
+  overscroll-behavior-x: contain;
 }
 
-.rm-release-info {
-  border-right: 1px solid var(--ws-border);
-  align-self: stretch;
-  display: block;
-  transition: background-color 120ms ease;
+.rm-timeline[data-panning='true'] {
+  cursor: grabbing;
 }
 
-.rm-release-info:hover {
+.rm-months,
+.rm-milestones,
+.rm-lane {
+  position: relative;
+  overflow: hidden;
+  border-bottom: 1px solid var(--ws-border);
+}
+
+.rm-months {
+  border-radius: var(--mantine-radius-md) var(--mantine-radius-md) 0 0;
   background: var(--ws-subtle);
 }
 
-.rm-lane[data-over='true'] {
-  background: var(--mantine-color-stream-light);
+.rm-month {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding-left: 10px;
+  border-left: 1px solid var(--ws-border);
+}
+
+.rm-month-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--ws-border);
+  opacity: 0.6;
+}
+
+.rm-release {
+  --rm-accent: var(--mantine-color-stream-5);
+  position: absolute;
+  top: 8px;
+  border: 2px solid color-mix(in srgb, var(--rm-accent) 70%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--rm-accent) 12%, var(--mantine-color-body));
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.12);
+  transition: box-shadow 150ms ease, border-color 150ms ease;
+}
+
+.rm-release[data-status='planeada'] {
+  --rm-accent: light-dark(var(--mantine-color-gray-5), var(--mantine-color-gray-6));
+}
+
+.rm-release[data-status='concluida'] {
+  --rm-accent: var(--mantine-color-green-6);
+}
+
+.rm-release:hover {
+  border-color: var(--rm-accent);
+}
+
+.rm-release[data-dragging='true'] {
+  z-index: 6;
+  border-color: var(--mantine-color-stream-5);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.25);
+}
+
+.rm-release[data-over='true'] {
+  border-color: var(--mantine-color-stream-5);
+  box-shadow: 0 0 0 4px var(--mantine-color-stream-light);
+}
+
+.rm-release-end {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--rm-accent) 22%, var(--mantine-color-body));
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rm-release-head {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  padding: 12px 14px;
+  border-right: 2px solid color-mix(in srgb, var(--rm-accent) 70%, transparent);
+  border-radius: 10px 0 0 10px;
+  background: var(--ws-subtle);
+  touch-action: none;
+  transition: background-color 120ms ease;
+}
+
+.rm-release-head:hover {
+  background: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6));
+}
+
+.rm-release-handle {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  z-index: 5;
+  width: 10px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.rm-release-handle::after,
+.rm-handle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  border-radius: 4px;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.rm-release-handle::after {
+  width: 4px;
+  height: 28px;
+  background: var(--rm-accent);
+}
+
+.rm-release:hover .rm-release-handle::after,
+.rm-feature-bar:hover .rm-handle::after {
+  opacity: 1;
 }
 
 .rm-feature-bar {
-  transition: box-shadow 150ms ease;
+  position: absolute;
+  border-radius: 8px;
+  color: var(--mantine-color-white);
+  overflow: hidden;
+  touch-action: none;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
+  transition: box-shadow 150ms ease, filter 150ms ease;
 }
 
-.rm-feature-bar:hover .rm-track,
-.rm-feature-bar:focus-visible .rm-track,
-.rm-feature-bar[data-dragging='true'] .rm-track {
-  box-shadow: 0 0 0 3px var(--mantine-color-stream-light);
+.rm-feature-bar:hover,
+.rm-feature-bar:focus-visible {
+  filter: brightness(1.08);
+  box-shadow: 0 0 0 3px var(--mantine-color-stream-light), 0 2px 6px rgb(0 0 0 / 0.2);
+  outline: none;
 }
 
-.rm-feature-bar:hover .rm-handle::after {
-  opacity: 0.45;
+.rm-feature-bar[data-dragging='true'] {
+  z-index: 4;
+  box-shadow: 0 0 0 3px var(--mantine-color-stream-light), 0 6px 16px rgb(0 0 0 / 0.25);
 }
 
-.rm-feature-title:hover {
-  text-decoration: underline;
+.rm-bar-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding-right: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.rm-bar-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+}
+
+.rm-bar-dates {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding-left: 8px;
+  font-size: var(--mantine-font-size-xs);
+  opacity: 0.8;
+}
+
+.rm-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  cursor: ew-resize;
+}
+
+.rm-handle::after {
+  width: 3px;
+  height: 14px;
+  background: rgb(255 255 255 / 0.85);
+}
+
+.rm-overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.rm-today-label {
+  position: absolute;
+  top: 2px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.rm-today-line,
+.rm-milestone-line {
+  position: absolute;
+  bottom: 0;
+  z-index: 7;
+}
+
+.rm-today-line {
+  top: 22px;
+  border-left: 2px solid var(--mantine-color-stream-6);
+}
+
+.rm-milestone-line {
+  border-left: 2px dashed;
+  opacity: 0.6;
 }

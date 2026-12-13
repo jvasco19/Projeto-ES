@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
-import { DndContext, DragOverlay, PointerSensor, pointerWithin, useDraggable, useSensor, useSensors } from '@dnd-kit/core'
+import { DndContext, DragOverlay, PointerSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core'
 import { BarChart } from '@mantine/charts'
 import {
-  ActionIcon, Alert, Anchor, Badge, Button, Card, Drawer, Grid, Group, Modal, Progress, ScrollArea, SegmentedControl, Select, Stack,
+  ActionIcon, Alert, Anchor, Badge, Button, Card, Drawer, Grid, Group, Modal, Progress, SegmentedControl, Select, Stack,
   Text, TextInput, Textarea,
 } from '@mantine/core'
 import { Icon } from '../../components/Icon.jsx'
@@ -19,6 +19,8 @@ import { can } from '../../lib/labels.js'
 import { useProduct } from '../../lib/useProduct.js'
 
 const STATUS = { planned: 'planeada', in_progress: 'em_curso', done: 'concluida' }
+const MONTH_DAYS = 30.44
+const todayOffset = (months) => -Math.round((Number(months) * MONTH_DAYS) / 4)
 const STATUS_OPTIONS = [
   { value: 'planned', label: 'Planeada' },
   { value: 'in_progress', label: 'Em curso' },
@@ -173,6 +175,20 @@ function UnplannedItem({ feature }) {
 }
 
 // Sem release cria uma nova, com release edita essa
+function UnplannedColumn({ features }) {
+  const { setNodeRef, isOver, active } = useDroppable({ id: 'unplanned' })
+  return (
+    <Card ref={setNodeRef} padding="md" h="100%" className="unplanned-column" data-over={isOver && !!active?.data.current?.feature}>
+      <Text fw={600}>Por planear</Text>
+      <Text size="xs" c="dimmed" mb="md">Arrasta para uma release na linha temporal, ou de uma release para aqui para a retirar.</Text>
+      <Stack gap="xs">
+        {features.map((f) => <UnplannedItem key={f.id} feature={f} />)}
+        {features.length === 0 && <Text size="sm" c="dimmed">Todas as funcionalidades têm release.</Text>}
+      </Stack>
+    </Card>
+  )
+}
+
 function ReleaseModal({ release, milestones, onClose, onSave }) {
   const [form, setForm] = useState(release
     ? {
@@ -273,7 +289,7 @@ export default function Roadmap() {
   // 'criar' | 'editar' | 'apagar'
   const [modal, setModal] = useState(params.get('criar') === 'release' ? 'criar' : null)
   const [months, setMonths] = useState('6')
-  const [windowStart, setWindowStart] = useState(dayjs().startOf('month').subtract(2, 'month').format('YYYY-MM-DD'))
+  const [offset, setOffset] = useState(todayOffset(6))
   const [openId, setOpenId] = useState(null)
   const [dragId, setDragId] = useState(null)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
@@ -297,7 +313,8 @@ export default function Roadmap() {
   const history = releaseList.filter((r) => r.status === 'concluida').map((r) => ({ release: r.name, entregues: r.deliveredCount }))
   const canPlan = can(role, 'releases')
   const open = releaseList.find((r) => r.id === openId)
-  const step = Math.max(1, Number(months) / 3)
+  const visibleDays = Number(months) * MONTH_DAYS
+  const viewStart = dayjs(today).add(Math.round(offset), 'day')
   const dragged = unplanned.find((f) => f.id === dragId)
 
   async function refresh() {
@@ -316,7 +333,7 @@ export default function Roadmap() {
   async function createRelease(form) {
     const created = await api(`/products/${productId}/releases`, { method: 'POST', body: form })
     await refresh()
-    if (created.startDate) setWindowStart(dayjs(created.startDate).startOf('month').format('YYYY-MM-DD'))
+    setOffset(dayjs(created.startDate).diff(today, 'day') + todayOffset(months))
     notifySuccess(`Release ${created.name} criada. Arrasta funcionalidades para a planear.`)
   }
 
@@ -324,6 +341,15 @@ export default function Roadmap() {
     const updated = await api(`/products/${productId}/releases/${open.id}`, { method: 'PATCH', body: form })
     await refresh()
     notifySuccess(`Release ${updated.name} atualizada.`)
+  }
+
+  async function saveDates(path, startDate, endDate) {
+    try {
+      await api(path, { method: 'PATCH', body: { startDate, endDate } })
+    } catch (err) {
+      notifyError(err.message, 'Não foi possível mudar as datas')
+    }
+    await refresh()
   }
 
   async function deleteRelease() {
@@ -336,6 +362,17 @@ export default function Roadmap() {
   async function onDragEnd({ active, over }) {
     setDragId(null)
     if (!over) return
+    const planned = active.data.current?.feature
+    if (planned && over.id === 'unplanned') {
+      const { release } = active.data.current
+      try {
+        await api(`/products/${productId}/releases/${release.id}/features/${planned.id}`, { method: 'DELETE' })
+        notifySuccess(`"${planned.title}" retirada da release ${release.name}.`)
+      } catch (err) {
+        notifyError(err.message, 'Não foi possível retirar')
+      }
+      return refresh()
+    }
     const release = releaseList.find((r) => `release:${r.id}` === over.id)
     const feature = unplanned.find((f) => f.id === active.id)
     if (!release || !feature) return
@@ -370,21 +407,24 @@ export default function Roadmap() {
             <Card padding="md">
               <Group justify="space-between" mb="md" gap="sm">
                 <Group gap={4}>
-                  <ActionIcon variant="default" aria-label="Recuar" onClick={() => setWindowStart(dayjs(windowStart).subtract(step, 'month').format('YYYY-MM-DD'))}>
+                  <ActionIcon variant="default" aria-label="Recuar" onClick={() => setOffset(offset - visibleDays / 3)}>
                     <Icon name="chevron_left" size={18} />
                   </ActionIcon>
-                  <Button variant="default" size="xs" h={28}
-                    onClick={() => setWindowStart(dayjs(today).startOf('month').subtract(Math.floor(Number(months) / 3), 'month').format('YYYY-MM-DD'))}>
+                  <Button variant="default" size="xs" h={28} onClick={() => setOffset(todayOffset(months))}>
                     Hoje
                   </Button>
-                  <ActionIcon variant="default" aria-label="Avançar" onClick={() => setWindowStart(dayjs(windowStart).add(step, 'month').format('YYYY-MM-DD'))}>
+                  <ActionIcon variant="default" aria-label="Avançar" onClick={() => setOffset(offset + visibleDays / 3)}>
                     <Icon name="chevron_right" size={18} />
                   </ActionIcon>
                   <Text size="sm" fw={500} ml="xs" tt="capitalize">
-                    {dayjs(windowStart).format('MMM YYYY')} – {dayjs(windowStart).add(Number(months) - 1, 'month').format('MMM YYYY')}
+                    {viewStart.format('D MMM YYYY')} – {viewStart.add(Math.round(visibleDays), 'day').format('D MMM YYYY')}
                   </Text>
                 </Group>
-                <SegmentedControl size="xs" value={months} onChange={setMonths}
+                <SegmentedControl size="xs" value={months}
+                  onChange={(value) => {
+                    setMonths(value)
+                    setOffset(offset + (visibleDays - Number(value) * MONTH_DAYS) / 2)
+                  }}
                   data={[{ value: '3', label: 'Trimestre' }, { value: '6', label: 'Semestre' }, { value: '12', label: 'Ano' }]} />
               </Group>
 
@@ -392,39 +432,31 @@ export default function Roadmap() {
                 <Empty icon="timeline" title="Ainda não existem itens planeados"
                   description={canPlan ? 'Cria a primeira release com o botão "Nova release".' : 'As releases são planeadas pelo Project Manager.'} />
               ) : (
-                <ScrollArea type="auto" offsetScrollbars="x">
-                  <RoadmapTimeline
-                    releases={releaseList}
-                    milestones={milestoneList}
-                    windowStart={windowStart}
-                    months={Number(months)}
-                    today={today}
-                    editable={false}
-                    onOpenRelease={(r) => setOpenId(r.id)}
-                    onOpenFeature={(f) => navigate(`${base}/features/${f.id}`)}
-                    onCommitFeature={() => {}}
-                    onEditMilestone={() => {}}
-                  />
-                </ScrollArea>
+                <RoadmapTimeline
+                  releases={releaseList}
+                  milestones={milestoneList}
+                  today={today}
+                  offset={offset}
+                  visibleDays={visibleDays}
+                  onPan={setOffset}
+                  editable={canPlan}
+                  onOpenRelease={(r) => setOpenId(r.id)}
+                  onOpenFeature={(f) => navigate(`${base}/features/${f.id}`)}
+                  onCommitRelease={(r, start, end) => saveDates(`/products/${productId}/releases/${r.id}`, start, end)}
+                  onCommitFeature={(r, f, start, end) => saveDates(`/products/${productId}/releases/${r.id}/features/${f.id}`, start, end)}
+                />
               )}
               <Text size="xs" c="dimmed" mt="sm">
                 {canPlan
-                  ? 'Arrasta uma funcionalidade de "Por planear" para uma release, ou clica numa release para escolher as funcionalidades.'
-                  : 'Clica numa release para ver o objetivo, ou numa funcionalidade para ver o detalhe.'}
+                  ? 'Arrasta o fundo para andar no tempo. Arrasta as releases e as funcionalidades, ou as suas pontas, para mudar as datas. Arrasta de "Por planear" para uma release para a planear, ou de volta para a retirar.'
+                  : 'Arrasta o fundo para andar no tempo. Clica numa release para ver o objetivo, ou numa funcionalidade para ver o detalhe.'}
               </Text>
             </Card>
           </Grid.Col>
 
           {canPlan && (
             <Grid.Col span={{ base: 12, xl: 3 }}>
-              <Card padding="md" h="100%">
-                <Text fw={600}>Por planear</Text>
-                <Text size="xs" c="dimmed" mb="md">Arrasta para uma release na linha temporal.</Text>
-                <Stack gap="xs">
-                  {unplanned.map((f) => <UnplannedItem key={f.id} feature={f} />)}
-                  {unplanned.length === 0 && <Text size="sm" c="dimmed">Todas as funcionalidades têm release.</Text>}
-                </Stack>
-              </Card>
+              <UnplannedColumn features={unplanned} />
             </Grid.Col>
           )}
         </Grid>

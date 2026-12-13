@@ -1,132 +1,214 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import dayjs from 'dayjs'
-import { useDroppable } from '@dnd-kit/core'
-import { Box, Group, Popover, Progress, Text, Tooltip, UnstyledButton } from '@mantine/core'
+import { useDndContext, useDndMonitor, useDraggable, useDroppable } from '@dnd-kit/core'
+import { Badge, Box, Group, Popover, Progress, Text, Tooltip, UnstyledButton } from '@mantine/core'
 import { useElementSize } from '@mantine/hooks'
 import { formatDate, formatRange } from '../lib/format.js'
-import { featureStatus } from '../lib/labels.js'
+import { featureStatus, releaseStatus } from '../lib/labels.js'
 import { Icon } from './Icon.jsx'
 
-const LEFT = 260
-const HEADER = 44
+const TOP = 24
+const MONTHS_ROW = 40
 const MILESTONE_ROW = 30
-const ROW = 64
+const ROW = 42
+const BAR = 32
+const PAD = 12
+const END_TAG = 22
+const HEAD = 184
+const GAP = 16
+const MIN_BOX = 128
 
-function pct(date, start, totalDays) {
-  return (dayjs(date).diff(start, 'day') / totalDays) * 100
+function dayOffset(date, origin) {
+  return dayjs(date).diff(dayjs(origin), 'day')
 }
 
-function visibleIn(feature, start, totalDays) {
-  return pct(feature.endDate, start, totalDays) >= 0 && pct(feature.startDate, start, totalDays) <= 100
+function addDays(date, days) {
+  return dayjs(date).add(days, 'day').format('YYYY-MM-DD')
 }
 
-function FeatureBar({ feature, index, start, totalDays, width, locked, onCommit, onOpen }) {
+function earlierOf(a, b) {
+  return a < b ? a : b
+}
+
+function laterOf(a, b) {
+  return a > b ? a : b
+}
+
+function shift({ startDate, endDate }, mode, days, { minStart, maxStart, minEnd, maxEnd }) {
+  const range = (date, min, max) => [min ? dayOffset(min, date) : -Infinity, max ? dayOffset(max, date) : Infinity]
+  const ranges = []
+  if (mode !== 'end') ranges.push(range(startDate, minStart, mode === 'start' ? earlierOf(maxStart, endDate) : maxStart))
+  if (mode !== 'start') ranges.push(range(endDate, mode === 'end' ? laterOf(minEnd, startDate) : minEnd, maxEnd))
+  const moved = Math.max(...ranges.map((r) => r[0]), Math.min(days, ...ranges.map((r) => r[1])))
+  return {
+    startDate: mode === 'end' ? startDate : addDays(startDate, moved),
+    endDate: mode === 'start' ? endDate : addDays(endDate, moved),
+  }
+}
+
+function boxHeight(release) {
+  return Math.max(PAD * 2 + Math.max(0, release.features.length - 1) * ROW + BAR + END_TAG, MIN_BOX)
+}
+
+function useDateDrag(key, dates, { limits, pxPerDay, onCommit }) {
   const [drag, setDrag] = useState(null)
-  const s = drag?.start ?? feature.startDate
-  const e = drag?.end ?? feature.endDate
-  const left = Math.max(0, pct(s, start, totalDays))
-  const barWidth = Math.max(0, Math.min(100, pct(e, start, totalDays)) - left)
+  const [saving, setSaving] = useState(null)
+  const ours = ({ active }) => String(active.id).startsWith(`${key}:`)
+  const moved = ({ active, delta }) => shift(dates, String(active.id).slice(key.length + 1), Math.round(delta.x / pxPerDay), limits)
+
+  useDndMonitor({
+    onDragMove: (ev) => ours(ev) && setDrag(moved(ev)),
+    onDragCancel: (ev) => ours(ev) && setDrag(null),
+    async onDragEnd(ev) {
+      if (!ours(ev)) return
+      setDrag(null)
+      const next = moved(ev)
+      if (ev.over?.id === 'unplanned' || (next.startDate === dates.startDate && next.endDate === dates.endDate)) return
+      setSaving(next)
+      await onCommit(next.startDate, next.endDate)
+      setSaving(null)
+    },
+  })
+
+  return { ...(drag ?? saving ?? dates), dragging: !!drag }
+}
+
+function Grip({ id, disabled, className, style }) {
+  const { setNodeRef, listeners } = useDraggable({ id, disabled, data: {} })
+  if (disabled) return null
+  return <div ref={setNodeRef} aria-hidden="true" data-no-pan className={className} style={style} {...listeners} />
+}
+
+function FeatureBar({ release, feature, index, x, pxPerDay, viewLeft, locked, onCommit, onOpen }) {
+  const key = `feature:${feature.id}`
+  const { over } = useDndContext()
+  const { setNodeRef, attributes, listeners } = useDraggable({ id: `${key}:move`, disabled: locked, data: { release, feature } })
+  const { startDate, endDate, dragging } = useDateDrag(key, feature, {
+    limits: { minStart: release.startDate, maxEnd: release.endDate }, pxPerDay, onCommit,
+  })
+  const left = x(startDate)
+  const width = Math.max(BAR, (dayOffset(endDate, startDate) + 1) * pxPerDay)
+  const inset = Math.min(Math.max(0, viewLeft - left), Math.max(0, width - 60))
   const color = feature.late ? 'red' : featureStatus[feature.status].color
-  const tip = [
-    featureStatus[feature.status].label,
-    feature.note,
-    !locked && 'Arrasta para mudar as datas',
-  ].filter(Boolean).join(' · ')
-
-  function down(ev, mode) {
-    if (locked || ev.button !== 0) return
-    ev.stopPropagation()
-    ev.preventDefault()
-    try {
-      ev.currentTarget.setPointerCapture(ev.pointerId)
-    } catch {
-      ev.preventDefault()
-    }
-    setDrag({ mode, x: ev.clientX, moved: false, start: feature.startDate, end: feature.endDate })
-  }
-
-  function move(ev) {
-    if (!drag || !width) return
-    const days = Math.round(((ev.clientX - drag.x) / width) * totalDays)
-    let ns = dayjs(feature.startDate)
-    let ne = dayjs(feature.endDate)
-    if (drag.mode !== 'end') ns = ns.add(days, 'day')
-    if (drag.mode !== 'start') ne = ne.add(days, 'day')
-    if (ne.diff(ns, 'day') < 3) return
-    setDrag({ ...drag, moved: drag.moved || days !== 0, start: ns.format('YYYY-MM-DD'), end: ne.format('YYYY-MM-DD') })
-  }
-
-  function up() {
-    if (!drag) return
-    if (drag.moved) onCommit(drag.start, drag.end)
-    else onOpen()
-    setDrag(null)
-  }
-
-  const handle = (side) => (
-    <div onPointerDown={(ev) => down(ev, side)} aria-hidden="true" className="rm-handle"
-      style={{ position: 'absolute', top: 0, bottom: 0, [side === 'start' ? 'left' : 'right']: -6, width: 14, cursor: 'ew-resize', zIndex: 2 }} />
-  )
+  const tip = [`${feature.title} · ${formatRange(startDate, endDate)}`, featureStatus[feature.status].label, feature.note]
+    .filter(Boolean).join(' · ')
 
   return (
-    <div style={{ position: 'absolute', top: index * ROW + 10, left: `${left}%`, width: `${barWidth}%`, minWidth: 24 }}>
-      <UnstyledButton onClick={onOpen} style={{ whiteSpace: 'nowrap', display: 'block' }}>
-        <Text size="sm" fw={500} className="rm-feature-title">{feature.title}</Text>
-      </UnstyledButton>
-      <Tooltip label={tip} openDelay={300} disabled={!!drag}>
-        <div
-          role="button"
-          tabIndex={0}
-          aria-label={`${feature.title}, ${formatRange(s, e)}`}
-          className="rm-feature-bar"
-          data-dragging={!!drag?.moved}
-          data-locked={locked}
-          onKeyDown={(ev) => ev.key === 'Enter' && onOpen()}
-          onPointerDown={(ev) => (locked ? null : down(ev, 'move'))}
-          onPointerMove={move}
-          onPointerUp={up}
-          onPointerCancel={() => setDrag(null)}
-          onClick={() => locked && onOpen()}
-          style={{ position: 'relative', padding: '6px 0', cursor: locked ? 'pointer' : drag ? 'grabbing' : 'grab', touchAction: 'none', userSelect: 'none' }}
-        >
-          <div className="rm-track" style={{ height: 10, borderRadius: 99, background: `var(--mantine-color-${color}-6)` }} />
-          {!locked && handle('start')}
-          {!locked && handle('end')}
+    <Tooltip label={tip} openDelay={400} disabled={dragging} multiline maw={340}>
+      <div
+        ref={setNodeRef}
+        {...attributes}
+        {...listeners}
+        data-no-pan
+        aria-label={`${feature.title}, ${formatRange(startDate, endDate)}`}
+        className="rm-feature-bar"
+        data-dragging={dragging}
+        data-leaving={dragging && over?.id === 'unplanned'}
+        onKeyDown={(ev) => ev.key === 'Enter' && onOpen()}
+        onClick={onOpen}
+        style={{
+          top: PAD + index * ROW, left, width, height: BAR,
+          background: `var(--mantine-color-${color}-filled)`,
+          cursor: locked ? 'pointer' : dragging ? 'grabbing' : 'grab',
+        }}
+      >
+        <div className="rm-bar-label" style={{ paddingLeft: inset + 10 }}>
+          {feature.late && <Icon name="schedule" size={14} />}
+          <span className="rm-bar-title">{feature.title}</span>
+          {width - inset > 240 && <span className="rm-bar-dates">{formatRange(startDate, endDate)}</span>}
         </div>
-      </Tooltip>
-      <Text size="xs" c={feature.late ? 'red.7' : 'dimmed'} style={{ whiteSpace: 'nowrap' }}>{formatRange(s, e)}</Text>
-    </div>
+        <Grip id={`${key}:start`} disabled={locked} className="rm-handle" style={{ left: 0 }} />
+        <Grip id={`${key}:end`} disabled={locked} className="rm-handle" style={{ right: 0 }} />
+      </div>
+    </Tooltip>
   )
 }
 
-function ReleaseLane({ release, features, start, totalDays, width, monthLines, editable, onCommitFeature, onOpenFeature }) {
-  const { setNodeRef, isOver } = useDroppable({ id: `release:${release.id}`, disabled: release.status === 'concluida' })
-  const locked = !editable || release.status === 'concluida'
-  const height = Math.max(features.length * ROW + 12, 140)
+function ReleaseBox({ release, x, pxPerDay, height, editable, onOpenRelease, onCommitRelease, onCommitFeature, onOpenFeature }) {
+  const done = release.status === 'concluida'
+  const locked = !editable || done
+  const key = `release:${release.id}`
+  const { setNodeRef, isOver, active } = useDroppable({ id: key, disabled: locked })
+  const { setNodeRef: setHeadRef, listeners: headListeners } = useDraggable({ id: `${key}:move`, disabled: locked, data: { release } })
+  const limits = {
+    maxStart: release.features.reduce((min, f) => earlierOf(min, f.startDate), undefined),
+    minEnd: release.features.reduce((max, f) => laterOf(max, f.endDate), undefined),
+  }
+  const { startDate, endDate, dragging } = useDateDrag(key, release, { limits, pxPerDay, onCommit: (s, e) => onCommitRelease(release, s, e) })
+
+  const boxLeft = x(startDate) - HEAD
+  const bandWidth = (dayOffset(endDate, startDate) + 1) * pxPerDay
+  const bx = (date) => x(date) - boxLeft
+  const status = releaseStatus[release.status]
+  const count = release.features.length
+
   return (
-    <div ref={setNodeRef} className="rm-lane" data-over={isOver} style={{ position: 'relative', height, overflow: 'hidden' }}>
-      {monthLines}
-      {features.length === 0 && (
-        <Text size="sm" c="dimmed" style={{ position: 'absolute', top: 20, left: 16 }}>
-          {release.features.length ? 'Sem funcionalidades neste período.' : editable ? 'Arrasta funcionalidades de "Por planear" para aqui.' : 'Ainda sem funcionalidades.'}
+    <div ref={setNodeRef} className="rm-release" data-over={isOver && !active?.data.current} data-status={release.status}
+      data-dragging={dragging} style={{ left: boxLeft, width: HEAD + bandWidth, height }}>
+      {bandWidth > 110 && <span className="rm-release-end">{done ? 'Lançada' : 'Entrega'} · {formatDate(endDate, false)}</span>}
+
+      <UnstyledButton
+        ref={setHeadRef}
+        {...headListeners}
+        className="rm-release-head"
+        data-no-pan
+        aria-label={`Release ${release.name}, ${formatRange(startDate, endDate)}`}
+        onClick={() => onOpenRelease(release)}
+        style={{ width: HEAD, cursor: locked ? 'pointer' : dragging ? 'grabbing' : 'grab' }}
+      >
+        <Group gap={6} wrap="nowrap" justify="space-between">
+          <Text fw={700} truncate>{release.name}</Text>
+          <Badge size="xs" variant="light" color={status.color} style={{ flexShrink: 0 }}>{status.label}</Badge>
+        </Group>
+        {release.objective && <Text size="xs" c="dimmed" mt={4} lineClamp={2}>{release.objective}</Text>}
+        <Group gap={4} mt={8} wrap="nowrap" c={done ? 'dimmed' : 'stream.6'}>
+          <Icon name="event" size={14} />
+          <Text size="xs" fw={600} truncate>{formatRange(startDate, endDate)}</Text>
+        </Group>
+        <Text size="xs" c="dimmed" mt={2}>{count} {count === 1 ? 'funcionalidade' : 'funcionalidades'}</Text>
+      </UnstyledButton>
+
+      {count === 0 && (
+        <Text size="sm" c="dimmed" truncate style={{ position: 'absolute', top: PAD + 6, left: HEAD + 14, maxWidth: Math.max(0, bandWidth - 28) }}>
+          {locked ? 'Ainda sem funcionalidades.' : 'Arrasta funcionalidades de "Por planear" para aqui.'}
         </Text>
       )}
-      {features.map((f, i) => (
-        <FeatureBar key={f.id} feature={f} index={i} start={start} totalDays={totalDays} width={width} locked={locked}
-          onCommit={(s, e) => onCommitFeature(release, f, s, e)} onOpen={() => onOpenFeature(f)} />
+      {release.features.map((f, i) => (
+        <FeatureBar key={f.id} release={{ ...release, startDate, endDate }} feature={f} index={i} x={bx} pxPerDay={pxPerDay}
+          viewLeft={Math.max(-boxLeft, HEAD)} locked={locked} onCommit={(s, e) => onCommitFeature(release, f, s, e)} onOpen={() => onOpenFeature(f)} />
       ))}
+
+      <Grip id={`${key}:start`} disabled={locked} className="rm-release-handle" style={{ left: HEAD - 5 }} />
+      <Grip id={`${key}:end`} disabled={locked} className="rm-release-handle" style={{ right: -5 }} />
     </div>
   )
 }
 
-function MilestoneMark({ milestone, left, editable, onEdit }) {
+function packInLanes(releases, pxPerDay, today) {
+  const at = (date) => dayOffset(date, today) * pxPerDay
+  const lanes = []
+  const sorted = [...releases].sort((a, b) => (a.startDate < b.startDate ? -1 : 1))
+  for (const release of sorted) {
+    const from = at(release.startDate) - HEAD
+    let lane = lanes.find((l) => l.end + GAP <= from)
+    if (!lane) {
+      lane = { end: -Infinity, releases: [] }
+      lanes.push(lane)
+    }
+    lane.releases.push(release)
+    lane.end = at(release.endDate) + pxPerDay
+  }
+  return lanes.map((l) => ({ releases: l.releases, height: Math.max(...l.releases.map(boxHeight)) }))
+}
+
+function MilestoneMark({ milestone, left }) {
   const color = milestone.atRisk ? 'red' : 'violet'
   return (
     <Popover position="bottom" withArrow shadow="md" width={260}>
       <Popover.Target>
         <UnstyledButton aria-label={`Milestone ${milestone.name}`}
-          style={{ position: 'absolute', left: `${left}%`, top: 6, transform: 'translateX(-7px)', zIndex: 3 }}>
-          <Group gap={4} wrap="nowrap" c={`${color}.7`}>
+          style={{ position: 'absolute', left, top: 6, transform: 'translateX(-7px)', zIndex: 3 }}>
+          <Group gap={4} wrap="nowrap" c={`${color}.6`}>
             <Icon name="flag" size={15} filled />
             <Text size="xs" fw={600} style={{ whiteSpace: 'nowrap' }}>{milestone.name}</Text>
           </Group>
@@ -139,94 +221,91 @@ function MilestoneMark({ milestone, left, editable, onEdit }) {
           <Text size="sm" mt="xs" c={milestone.atRisk ? 'red' : undefined}>{milestone.atRisk ? 'Em risco. ' : ''}{milestone.detail}</Text>
         )}
         {milestone.progress != null && <Progress value={milestone.progress} color={color} mt="sm" size="sm" />}
-        {editable && (
-          <UnstyledButton mt="md" onClick={() => onEdit(milestone)}><Text size="sm" c="stream" fw={500}>Editar milestone</Text></UnstyledButton>
-        )}
       </Popover.Dropdown>
     </Popover>
   )
 }
 
 export function RoadmapTimeline({
-  releases, milestones, windowStart, months, today, editable, onOpenRelease, onOpenFeature, onCommitFeature, onEditMilestone,
+  releases, milestones, today, offset, visibleDays, onPan, editable, onOpenRelease, onOpenFeature, onCommitRelease, onCommitFeature,
 }) {
-  const { ref, width: fullWidth } = useElementSize()
-  const width = Math.max(0, fullWidth - LEFT)
-  const start = dayjs(windowStart)
-  const end = start.add(months, 'month')
-  const totalDays = end.diff(start, 'day')
-  const monthList = Array.from({ length: months }, (_, i) => start.add(i, 'month'))
-  const todayPos = pct(today, start, totalDays)
-  const visibleMilestones = milestones.filter((m) => { const p = pct(m.dateIso, start, totalDays); return p >= 0 && p <= 100 })
+  const { ref, width } = useElementSize()
+  const pan = useRef(null)
+  const [panning, setPanning] = useState(false)
+  const pxPerDay = Math.max(1, width) / visibleDays
+  const x = (date) => (dayOffset(date, today) - offset) * pxPerDay
 
-  const rows = releases
-    .map((r) => ({ release: r, features: r.features.filter((f) => visibleIn(f, start, totalDays)) }))
-    .filter(({ release, features }) => !(release.status === 'concluida' && features.length === 0))
+  const firstDay = dayjs(today).add(Math.floor(offset), 'day')
+  const lastDay = firstDay.add(Math.ceil(visibleDays) + 1, 'day')
+  const months = []
+  for (let m = firstDay.startOf('month'); !m.isAfter(lastDay); m = m.add(1, 'month')) months.push(m)
+  const monthWidth = pxPerDay * 30
+  const labelEvery = Math.max(1, Math.ceil(44 / monthWidth))
 
-  const monthLines = monthList.map((m) => (
-    <div key={m.format('YYYY-MM')} aria-hidden="true"
-      style={{ position: 'absolute', top: 0, bottom: 0, left: `${pct(m, start, totalDays)}%`, borderLeft: '1px solid var(--ws-border)' }} />
-  ))
+  const lanes = packInLanes(releases.filter((r) => !(r.status === 'concluida' && r.features.length === 0)), pxPerDay, today)
+
+  function startPan(ev) {
+    if (ev.button !== 0 || ev.target.closest('[data-no-pan], button')) return
+    ev.currentTarget.setPointerCapture(ev.pointerId)
+    pan.current = { x: ev.clientX, offset }
+    setPanning(true)
+  }
+
+  function movePan(ev) {
+    if (pan.current) onPan(pan.current.offset - (ev.clientX - pan.current.x) / pxPerDay)
+  }
+
+  function endPan() {
+    pan.current = null
+    setPanning(false)
+  }
+
+  function wheel(ev) {
+    if (Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) onPan(offset + ev.deltaX / pxPerDay)
+  }
 
   return (
-    <Box ref={ref} pos="relative" pt={24} style={{ minWidth: 760 }}>
-      <div className="rm-grid" style={{ height: HEADER, borderBottom: '1px solid var(--ws-border)', background: 'var(--ws-subtle)' }}>
-        <Text size="sm" fw={600} px="md" lh={`${HEADER}px`}>Releases e objetivos</Text>
-        <div style={{ position: 'relative' }}>
-          {monthList.map((m) => (
-            <div key={m.format('YYYY-MM')} style={{ position: 'absolute', top: 0, bottom: 0, left: `${pct(m, start, totalDays)}%`, borderLeft: '1px solid var(--ws-border)', paddingLeft: 10 }}>
-              <Text size="xs" c="dimmed" lh={`${HEADER}px`} tt="capitalize" style={{ whiteSpace: 'nowrap' }}>
-                {m.format(months > 6 ? 'MMM' : 'MMMM')}{m.month() === 0 || m.isSame(start, 'month') ? ` ${m.format('YYYY')}` : ''}
+    <Box ref={ref} pos="relative" pt={TOP} className="rm-timeline" data-panning={panning}
+      onPointerDown={startPan} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan} onWheel={wheel}>
+      <div className="rm-months" style={{ height: MONTHS_ROW }}>
+        {months.map((m) => (
+          <div key={m.format('YYYY-MM')} className="rm-month" style={{ left: x(m), width: m.daysInMonth() * pxPerDay }}>
+            {m.month() % labelEvery === 0 && (
+              <Text size="xs" fw={500} c="dimmed" lh={`${MONTHS_ROW}px`} tt="capitalize" truncate>
+                {m.format(monthWidth < 110 ? 'MMM' : 'MMMM')}
+                {(m.month() === 0 || m.isSame(firstDay, 'month')) && monthWidth >= 70 ? ` ${m.format('YYYY')}` : ''}
               </Text>
-            </div>
-          ))}
-        </div>
+            )}
+          </div>
+        ))}
       </div>
 
-      {visibleMilestones.length > 0 && (
-        <div className="rm-grid" style={{ height: MILESTONE_ROW, borderBottom: '1px solid var(--ws-border)' }}>
-          <Text size="xs" c="dimmed" px="md" lh={`${MILESTONE_ROW}px`}>Milestones</Text>
-          <div style={{ position: 'relative' }}>
-            {visibleMilestones.map((m) => (
-              <MilestoneMark key={m.id} milestone={m} left={pct(m.dateIso, start, totalDays)} editable={editable} onEdit={onEditMilestone} />
-            ))}
-          </div>
+      {milestones.length > 0 && (
+        <div className="rm-milestones" style={{ height: MILESTONE_ROW }}>
+          {milestones.map((m) => <MilestoneMark key={m.id} milestone={m} left={x(m.dateIso)} />)}
         </div>
       )}
 
-      {rows.length === 0 && (
-        <Text size="sm" c="dimmed" ta="center" py="xl">Nenhuma release neste período. Usa as setas para mudar de período.</Text>
-      )}
+      {lanes.length === 0 && <Text size="sm" c="dimmed" ta="center" py="xl">Ainda não há releases.</Text>}
 
-      {rows.map(({ release: r, features }) => (
-        <div key={r.id} className="rm-grid" style={{ borderBottom: '1px solid var(--ws-border)' }}>
-          <UnstyledButton className="rm-release-info" onClick={() => onOpenRelease(r)} p="md" aria-label={`Abrir release ${r.name}`}>
-            <Text fw={700} size="lg">Release {r.name.startsWith('v') ? r.name.slice(1) : r.name}</Text>
-            <Text size="sm" fw={500} mt={6}>{r.objective}</Text>
-            {r.summary && <Text size="sm" c="dimmed" mt={6}>{r.summary}</Text>}
-            <Text size="xs" fw={500} mt="sm" c="stream.7">
-              {formatDate(r.endDate)} · {r.status === 'concluida' ? 'Lançada' : 'Entrega prevista'}
-            </Text>
-          </UnstyledButton>
-          <ReleaseLane release={r} features={features} start={start} totalDays={totalDays} width={width} monthLines={monthLines} editable={editable}
-            onCommitFeature={onCommitFeature} onOpenFeature={onOpenFeature} />
+      {lanes.map((lane) => (
+        <div key={lane.releases[0].id} className="rm-lane" style={{ height: lane.height + 16 }}>
+          {months.map((m) => <div key={m.format('YYYY-MM')} aria-hidden="true" className="rm-month-line" style={{ left: x(m) }} />)}
+          {lane.releases.map((r) => (
+            <ReleaseBox key={r.id} release={r} x={x} pxPerDay={pxPerDay} height={lane.height} editable={editable}
+              onOpenRelease={onOpenRelease} onCommitRelease={onCommitRelease} onCommitFeature={onCommitFeature} onOpenFeature={onOpenFeature} />
+          ))}
         </div>
       ))}
 
-      <div aria-hidden="true" style={{ position: 'absolute', top: 0, bottom: 0, left: LEFT, right: 0, pointerEvents: 'none' }}>
-        {todayPos >= 0 && todayPos <= 100 && (
-          <>
-            <Text size="xs" fw={600} c="stream.7" style={{ position: 'absolute', top: 2, left: `${todayPos}%`, transform: 'translateX(-50%)', whiteSpace: 'nowrap' }}>
-              Hoje · {dayjs(today).format('DD/MM/YYYY')}
-            </Text>
-            <div style={{ position: 'absolute', top: 22, bottom: 0, left: `${todayPos}%`, borderLeft: '2px solid var(--mantine-color-stream-6)', zIndex: 2 }} />
-          </>
-        )}
-        {visibleMilestones.map((m) => (
-          <div key={m.id} style={{
-            position: 'absolute', top: 24 + HEADER, bottom: 0, left: `${pct(m.dateIso, start, totalDays)}%`,
-            borderLeft: `2px dashed var(--mantine-color-${m.atRisk ? 'red' : 'violet'}-4)`, opacity: 0.7,
-          }} />
+      <div aria-hidden="true" className="rm-overlay">
+        <Text size="xs" fw={600} c="stream.6" className="rm-today-label" style={{ left: x(today) }}>
+          Hoje · {dayjs(today).format('DD/MM/YYYY')}
+        </Text>
+        <div className="rm-today-line" style={{ left: x(today) }} />
+        {milestones.map((m) => (
+          <div key={m.id} className="rm-milestone-line"
+            style={{ top: TOP + MONTHS_ROW, left: x(m.dateIso), borderColor: `var(--mantine-color-${m.atRisk ? 'red' : 'violet'}-4)` }} />
         ))}
       </div>
     </Box>
