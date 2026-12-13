@@ -10,7 +10,7 @@ export async function findFeatureTimes(productId) {
            FROM features f
            LEFT JOIN feature_requests r ON r.id = f.request_id
            LEFT JOIN feature_status_changes c ON c.feature_id = f.id
-          WHERE f.product_id = $1
+          WHERE f.product_id = $1 AND f.archived_at IS NULL
           GROUP BY f.id, r.created_at
          HAVING r.created_at IS NOT NULL
              OR COUNT(*) FILTER (WHERE c.to_status = 'in_progress') > 0
@@ -47,7 +47,7 @@ export async function findRequestFacts(productId) {
 // funcionalidades criadas diretamente pela equipa, sem pedido de um cliente
 export async function countTeamFeatures(productId) {
     const { rows } = await query(
-        'SELECT COUNT(*)::int AS "total" FROM features WHERE product_id = $1 AND request_id IS NULL',
+        'SELECT COUNT(*)::int AS "total" FROM features WHERE product_id = $1 AND request_id IS NULL AND archived_at IS NULL',
         [productId]
     );
     return rows[0].total;

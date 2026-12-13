@@ -56,7 +56,7 @@ export async function findPlannedFeatures(productId) {
 export async function findCandidates(productId, releaseId) {
     const { rows } = await query(
         `${FEATURE_SELECT}
-          WHERE f.product_id = $1 AND f.release_id IS DISTINCT FROM $2
+          WHERE f.product_id = $1 AND f.release_id IS DISTINCT FROM $2 AND f.archived_at IS NULL
           ORDER BY f.backlog_position NULLS LAST, f.id`,
         [productId, releaseId]
     );
@@ -66,7 +66,7 @@ export async function findCandidates(productId, releaseId) {
 export async function findFeature(productId, featureId) {
     const { rows } = await query(
         `${FEATURE_SELECT}
-          WHERE f.product_id = $1 AND f.id = $2`,
+          WHERE f.product_id = $1 AND f.id = $2 AND f.archived_at IS NULL`,
         [productId, featureId]
     );
     return rows[0] ?? null;
@@ -109,4 +109,36 @@ export async function findRoadmapItems(productId) {
         [productId]
     );
     return rows;
+}
+
+export async function milestoneExists(productId, milestoneId) {
+    const { rows } = await query(
+        'SELECT 1 FROM milestones WHERE id = $1 AND product_id = $2',
+        [milestoneId, productId]
+    );
+    return rows.length > 0;
+}
+
+export async function createRelease(productId, { name, objective, startDate, endDate, milestoneId }) {
+    const { rows } = await query(
+        `INSERT INTO releases (product_id, name, objective, start_date, end_date, milestone_id)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id`,
+        [productId, name, objective, startDate, endDate, milestoneId]
+    );
+    return rows[0].id;
+}
+
+export async function updateRelease(releaseId, { name, objective, startDate, endDate, milestoneId, status }) {
+    await query(
+        `UPDATE releases
+            SET name = $1, objective = $2, start_date = $3, end_date = $4, milestone_id = $5, status = $6
+          WHERE id = $7`,
+        [name, objective, startDate, endDate, milestoneId, status, releaseId]
+    );
+}
+
+// as funcionalidades da release ficam sem release
+export async function deleteRelease(releaseId) {
+    await query('DELETE FROM releases WHERE id = $1', [releaseId]);
 }

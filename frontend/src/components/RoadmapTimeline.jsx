@@ -201,7 +201,7 @@ export function RoadmapTimeline({
       {rows.map(({ release: r, features }) => (
         <div key={r.id} className="rm-grid" style={{ borderBottom: '1px solid var(--ws-border)' }}>
           <UnstyledButton className="rm-release-info" onClick={() => onOpenRelease(r)} p="md" aria-label={`Abrir release ${r.name}`}>
-            <Text fw={700} size="lg">Release {r.name.replace(/^v/, '')}</Text>
+            <Text fw={700} size="lg">Release {r.name.startsWith('v') ? r.name.slice(1) : r.name}</Text>
             <Text size="sm" fw={500} mt={6}>{r.objective}</Text>
             {r.summary && <Text size="sm" c="dimmed" mt={6}>{r.summary}</Text>}
             <Text size="xs" fw={500} mt="sm" c="stream.7">

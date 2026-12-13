@@ -31,6 +31,18 @@ requestsRouter.delete('/products/:productId/requests/:requestId/vote',
     controller.unvote
 );
 
+requestsRouter.patch('/requests/:requestId',
+    requireAuth,
+    requireRequestAuthor,
+    controller.update
+);
+
+requestsRouter.delete('/requests/:requestId',
+    requireAuth,
+    requireRequestAuthor,
+    controller.withdraw
+);
+
 requestsRouter.post('/requests/:requestId/attachments',
     requireAuth,
     requireRequestAuthor,

@@ -56,6 +56,7 @@ export async function findCandidates(productId, sprintId) {
            LEFT JOIN sprints s ON s.id = f.sprint_id
           WHERE f.product_id = $1
             AND f.status <> 'done'
+            AND f.archived_at IS NULL
             AND f.sprint_id IS DISTINCT FROM $2
           ORDER BY f.backlog_position NULLS LAST, f.id`,
         [productId, sprintId]
@@ -72,7 +73,7 @@ export async function findFeature(productId, featureId) {
                 COALESCE(CURRENT_DATE > s.end_date, false) AS "sprintClosed"
            FROM features f
            LEFT JOIN sprints s ON s.id = f.sprint_id
-          WHERE f.id = $1 AND f.product_id = $2`,
+          WHERE f.id = $1 AND f.product_id = $2 AND f.archived_at IS NULL`,
         [featureId, productId]
     );
     return rows[0] ?? null;
@@ -83,4 +84,44 @@ export async function setSprint(featureId, sprintId) {
         'UPDATE features SET sprint_id = $1, updated_at = now() WHERE id = $2',
         [sprintId, featureId]
     );
+}
+
+// o próprio sprint não conta quando se está a editar
+export async function findOverlap(productId, startDate, endDate, exceptId) {
+    const { rows } = await query(
+        `SELECT name,
+                to_char(start_date, 'YYYY-MM-DD') AS "startDate",
+                to_char(end_date, 'YYYY-MM-DD')   AS "endDate"
+           FROM sprints
+          WHERE product_id = $1 AND start_date <= $3 AND end_date >= $2
+            AND id IS DISTINCT FROM $4::bigint
+          ORDER BY start_date
+          LIMIT 1`,
+        [productId, startDate, endDate, exceptId]
+    );
+    return rows[0] ?? null;
+}
+
+export async function createSprint(productId, { name, goal, startDate, endDate, capacity }) {
+    const { rows } = await query(
+        `INSERT INTO sprints (product_id, name, goal, start_date, end_date, capacity)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id`,
+        [productId, name, goal, startDate, endDate, capacity]
+    );
+    return rows[0].id;
+}
+
+export async function updateSprint(sprintId, { name, goal, startDate, endDate, capacity }) {
+    await query(
+        `UPDATE sprints
+            SET name = $1, goal = $2, start_date = $3, end_date = $4, capacity = $5
+          WHERE id = $6`,
+        [name, goal, startDate, endDate, capacity, sprintId]
+    );
+}
+
+// as funcionalidades do sprint ficam sem sprint
+export async function deleteSprint(sprintId) {
+    await query('DELETE FROM sprints WHERE id = $1', [sprintId]);
 }

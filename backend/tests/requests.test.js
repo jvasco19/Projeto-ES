@@ -80,10 +80,11 @@ describe('Votos em pedidos públicos', () => {
         expect(res.body.votedByMe).toBe(true);
     });
 
-    it('votar outra vez não conta um segundo voto', async () => {
+    it('votar outra vez avisa que já votou e não conta um segundo voto', async () => {
         const res = await as(customer).post(vote);
-        expect(res.status).toBe(200);
-        expect(res.body.votes).toBe(votesBefore + 1);
+        expect(res.status).toBe(409);
+        expect(res.body.error).toBe('Já votaste neste pedido');
+        expect((await findRequest8(customer)).votes).toBe(votesBefore + 1);
     });
 
     it('a pesquisa mostra os votos e se o cliente votou', async () => {

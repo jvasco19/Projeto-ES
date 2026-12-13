@@ -21,7 +21,7 @@ featuresRouter.get('/products/:productId/features/:featureId',
 
 featuresRouter.patch('/products/:productId/features/:featureId/status',
     requireAuth,
-    requireRole('developer'),
+    requireRole(...TEAM_ROLES),
     controller.changeStatus
 );
 
@@ -53,6 +53,30 @@ featuresRouter.patch('/products/:productId/features/:featureId/position',
     requireAuth,
     requireRole('product_manager'),
     controller.changePosition
+);
+
+featuresRouter.patch('/products/:productId/features/:featureId',
+    requireAuth,
+    requireRole('product_manager'),
+    controller.update
+);
+
+featuresRouter.post('/products/:productId/features/:featureId/archive',
+    requireAuth,
+    requireRole('product_manager'),
+    controller.archive
+);
+
+featuresRouter.patch('/products/:productId/features/:featureId/assignee',
+    requireAuth,
+    requireRole('project_manager', 'developer'),
+    controller.changeAssignee
+);
+
+featuresRouter.patch('/products/:productId/features/:featureId/estimate',
+    requireAuth,
+    requireRole('developer'),
+    controller.changeEstimate
 );
 
 featuresRouter.post('/products/:productId/backlog/suggestion',

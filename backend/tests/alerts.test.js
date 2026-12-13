@@ -34,6 +34,7 @@ describe('Alertas de risco e de pedidos parados', () => {
         });
 
         it('uma milestone sem funcionalidades com story points não fica em risco', async () => {
+            // no Nimbus Pay a Project Manager é a Inês
             const created = await as(productManager).post('/api/products/2/milestones')
                 .send({ name: 'Lançamento sem releases', dueDate: dayFromToday(30) });
             expect(created.status).toBe(201);

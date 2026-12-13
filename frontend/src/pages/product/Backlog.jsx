@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -87,7 +87,7 @@ function Row({ f, index, canEdit, sortable, onOpen, onScore }) {
 export default function Backlog() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const { role, base, product, productId } = useProduct()
+  const { role, base, productId } = useProduct()
   const backlogApi = useApi(`/products/${productId}/backlog`)
   const [items, setItems] = useState(null)
   const [newOpened, newModal] = useDisclosure(params.get('criar') === 'funcionalidade')
@@ -101,8 +101,7 @@ export default function Backlog() {
 
   if (backlogApi.loading) return <PageLoader rows={1} />
 
-  const isNew = product?.isNew
-  if (backlogApi.error && !isNew) {
+  if (backlogApi.error) {
     return (
       <Card>
         <Empty icon="error" title="Não foi possível carregar o backlog" description={backlogApi.error.message} />
@@ -110,7 +109,7 @@ export default function Backlog() {
     )
   }
 
-  const list = items ?? (isNew ? [] : backlogApi.data)
+  const list = items ?? backlogApi.data
   const canEdit = can(role, 'priority')
   const myId = String(getUser()?.id ?? '')
   const teamNames = [...new Set(list.map((f) => f.teamName).filter(Boolean))]
@@ -242,9 +241,7 @@ export default function Backlog() {
             </Empty>
           ) : (
             <Empty icon="format_list_numbered" title="O Product Backlog está vazio"
-              description="O backlog é criado pelo Product Manager (Product Owner). Convida um para a equipa.">
-              {can(role, 'teams') && <Button component={Link} to={`${base}/teams?criar=convite`} leftSection={<Icon name="person_add" size={18} />}>Convidar Product Manager</Button>}
-            </Empty>
+              description="O backlog é criado pelo Product Manager (Product Owner)." />
           )
         ) : visible.length === 0 ? (
           <Empty icon="filter_alt_off" title="Nenhuma funcionalidade com estes filtros" />

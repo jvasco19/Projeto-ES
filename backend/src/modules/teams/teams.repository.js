@@ -6,7 +6,7 @@ export async function findTeams(productId) {
                 COALESCE(
                     (SELECT SUM(f.story_points)
                        FROM features f
-                      WHERE f.team_id = t.id AND f.status <> 'done'),
+                      WHERE f.team_id = t.id AND f.status <> 'done' AND f.archived_at IS NULL),
                     0
                 )::int AS "load"
            FROM teams t

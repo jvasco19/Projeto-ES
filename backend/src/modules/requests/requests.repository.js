@@ -99,13 +99,15 @@ export async function findPublicRequest(productId, requestId) {
 }
 
 // regista o voto se o utilizador já tiver votado não faz nada
+// devolve false se o utilizador já tinha votado
 export async function insertVote(requestId, userId) {
-    await query(
+    const { rowCount } = await query(
         `INSERT INTO request_votes (request_id, user_id)
          VALUES ($1, $2)
          ON CONFLICT (request_id, user_id) DO NOTHING`,
         [requestId, userId]
     );
+    return rowCount > 0;
 }
 
 // retira o voto se o utilizador não tiver votado não faz nada
@@ -134,4 +136,81 @@ export async function findMemberRole(productId, userId) {
         [productId, userId]
     );
     return rows[0]?.role ?? null;
+}
+export async function updateByAuthor(requestId, title, description, userId) {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const { rows } = await client.query(
+            `UPDATE feature_requests
+                SET title = $1, description = $2, updated_at = now()
+              WHERE id = $3 AND status = 'submitted'
+             RETURNING id, title, description, status`,
+            [title, description, requestId]
+        );
+        if (rows.length === 0) {
+            await client.query('ROLLBACK');
+            return null;
+        }
+        await client.query(
+            `INSERT INTO request_versions (request_id, version_number, title, description, edited_by)
+             SELECT $1, COALESCE(MAX(version_number), 0) + 1, $2, $3, $4
+               FROM request_versions
+              WHERE request_id = $1`,
+            [requestId, title, description, userId]
+        );
+        await client.query('COMMIT');
+        return rows[0];
+    } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+    } finally {
+        client.release();
+    }
+}
+
+export async function deleteSubmitted(requestId) {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const { rows: files } = await client.query(
+            'SELECT storage_path AS "storagePath" FROM attachments WHERE request_id = $1',
+            [requestId]
+        );
+        const { rowCount } = await client.query(
+            "DELETE FROM feature_requests WHERE id = $1 AND status = 'submitted'",
+            [requestId]
+        );
+        if (rowCount === 0) {
+            await client.query('ROLLBACK');
+            return null;
+        }
+        await client.query('COMMIT');
+        return files.map((f) => f.storagePath);
+    } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+    } finally {
+        client.release();
+    }
+}
+
+// avança o pedido de onde veio a funcionalidade e regista a mudança de estado
+// só muda se o pedido estiver num dos estados de partida
+export async function advanceRequestOfFeature(featureId, toStatus, fromStatuses, userId) {
+    await query(
+        `WITH current AS (
+            SELECT fr.id, fr.status
+              FROM feature_requests fr
+              JOIN features f ON f.request_id = fr.id
+             WHERE f.id = $1 AND fr.status = ANY($3::request_status[])
+         ), changed AS (
+            UPDATE feature_requests
+               SET status = $2, updated_at = now()
+             WHERE id IN (SELECT id FROM current)
+         )
+         INSERT INTO request_status_changes (request_id, from_status, to_status, changed_by)
+         SELECT id, status, $2, $4 FROM current`,
+        [featureId, toStatus, fromStatuses, userId]
+    );
 }

@@ -1,23 +1,22 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   DndContext, DragOverlay, KeyboardSensor, PointerSensor, pointerWithin, rectIntersection, useDraggable, useDroppable,
   useSensor, useSensors,
 } from '@dnd-kit/core'
 import {
-  ActionIcon, Alert, Badge, Button, Card, Drawer, Grid, Group, Modal, Progress, SegmentedControl, Select, SimpleGrid, Stack,
-  Text, Tooltip,
+  ActionIcon, Alert, Badge, Button, Card, Drawer, Grid, Group, Menu, Modal, NumberInput, Progress, SegmentedControl, Select, SimpleGrid,
+  Stack, Text, TextInput, Textarea, Tooltip,
 } from '@mantine/core'
 import { Icon } from '../../components/Icon.jsx'
 import { FeatureProperties } from '../../components/FeatureProperties.jsx'
 import { Empty, PageHeader, PageLoader } from '../../components/ui.jsx'
-import { useData } from '../../data/useData.js'
 import { useApi } from '../../data/useApi.js'
 import { api } from '../../lib/api.js'
 import { getUser } from '../../lib/auth.js'
 import { notifyError, notifySuccess } from '../../lib/feedback.jsx'
-import { formatRange } from '../../lib/format.js'
+import { formatDate, formatRange } from '../../lib/format.js'
 import { can, featureFlow, featureStatus, sprintState } from '../../lib/labels.js'
 import { useProduct } from '../../lib/useProduct.js'
 
@@ -68,7 +67,7 @@ function Column({ status, children, count, points, activeId }) {
   )
 }
 
-function Board({ items, myTeamName, onOpen, onMove }) {
+function Board({ items, onOpen, onMove }) {
   const [activeId, setActiveId] = useState(null)
   const [view, setView] = useState('todos')
   const [team, setTeam] = useState(null)
@@ -97,7 +96,9 @@ function Board({ items, myTeamName, onOpen, onMove }) {
             value={team} onChange={setTeam} aria-label="Filtrar por equipa" />
         </Group>
         <Text size="xs" c="dimmed">
-          {canDrag ? `Arrasta os cartões da equipa ${myTeamName} para mudar o estado.` : 'Só os developers da equipa atribuída mudam o estado.'}
+          {canDrag
+            ? 'Arrasta os cartões que podes mover para mudar o estado.'
+            : 'Só os developers da equipa e o responsável de cada cartão mudam o estado.'}
         </Text>
       </Group>
       <DndContext sensors={sensors}
@@ -237,29 +238,40 @@ function Planning({ sprint, productId, canPlan, onCommittedChange }) {
 
 const STATE = { planned: 'planeado', active: 'ativo', closed: 'concluido' }
 
-function Summary({ sprint, summary, base }) {
+function Summary({ sprint, productId, base }) {
+  const { data, loading, error } = useApi(`/products/${productId}/sprints/${sprint.id}`)
+  if (loading) return <PageLoader rows={1} />
+  if (error) return <Card><Empty icon="error" title="Não foi possível carregar o resumo" description={error.message} /></Card>
+
+  const done = data.features.filter((f) => f.status === 'done')
+  const open = data.features.filter((f) => f.status !== 'done')
+  const donePoints = done.reduce((sum, f) => sum + (f.storyPoints ?? 0), 0)
+  const committed = data.features.reduce((sum, f) => sum + (f.storyPoints ?? 0), 0)
+  const groups = [['Concluídas', done, 'check_circle', 'green'], ['Por concluir', open, 'pending', 'yellow']]
+
   return (
     <Grid gutter="lg">
       <Grid.Col span={{ base: 12, md: 4 }}>
         <Card>
           <Text size="sm" c="dimmed">Concluído</Text>
-          <Text fz={32} fw={600}>{sprint.done ?? '—'} <Text span size="md" c="dimmed">/ {sprint.committed} pts</Text></Text>
-          <Progress value={((sprint.done ?? 0) / sprint.committed) * 100} color="green" mt="sm" />
-          <Text size="sm" c="dimmed" mt="md">Objetivo: {sprint.goal}</Text>
+          <Text fz={32} fw={600}>{donePoints} <Text span size="md" c="dimmed">/ {committed} pts</Text></Text>
+          <Progress value={committed ? (donePoints / committed) * 100 : 0} color="green" mt="sm" />
+          <Text size="sm" c="dimmed" mt="md">Objetivo: {sprint.goal || 'sem objetivo definido'}</Text>
         </Card>
       </Grid.Col>
       <Grid.Col span={{ base: 12, md: 8 }}>
         <Card padding={0}>
-          {[['Entregues', summary.delivered, 'check_circle', 'green'], ['Passaram para o sprint seguinte', summary.carriedOver, 'redo', 'yellow']].map(([title, list, icon, color]) => (
+          {groups.map(([title, list, icon, color]) => (
             <div key={title}>
               <Group gap="xs" p="md" pb="xs"><Icon name={icon} size={18} style={{ color: `var(--mantine-color-${color}-6)` }} /><Text fw={600} size="sm">{title}</Text></Group>
               {list.map((f) => (
                 <Group key={f.id} justify="space-between" px="md" py="xs" component={Link} to={`${base}/features/${f.id}`}
                   className="row-link" style={{ color: 'inherit', textDecoration: 'none' }}>
                   <Text size="sm">{f.title}</Text>
-                  <Text size="xs" c="dimmed">{f.storyPoints} pts</Text>
+                  <Text size="xs" c="dimmed">{f.storyPoints ?? '—'} pts</Text>
                 </Group>
               ))}
+              {list.length === 0 && <Text size="sm" c="dimmed" px="md" pb="md">Nenhuma funcionalidade</Text>}
             </div>
           ))}
         </Card>
@@ -268,9 +280,172 @@ function Summary({ sprint, summary, base }) {
   )
 }
 
+// Sem sprint cria um novo, com sprint edita esse
+function SprintModal({ sprint, onClose, onSave }) {
+  const [form, setForm] = useState(sprint
+    ? { name: sprint.name, goal: sprint.goal ?? '', startDate: sprint.start, endDate: sprint.end, capacity: sprint.capacity }
+    : { name: '', goal: '', startDate: '', endDate: '', capacity: 40 })
+  const started = sprint && sprint.state !== 'planeado'
+  const [errors, setErrors] = useState({})
+  const [loading, setLoading] = useState(false)
+  const set = (field, value) => { setForm({ ...form, [field]: value }); setErrors({}) }
+
+  async function save() {
+    if (!form.name.trim()) return setErrors({ name: 'Dá um nome ao sprint' })
+    if (!form.startDate) return setErrors({ startDate: 'Escolhe a data de início' })
+    if (!form.endDate) return setErrors({ endDate: 'Escolhe a data de fim' })
+    setLoading(true)
+    try {
+      const body = { ...form, name: form.name.trim() }
+      // depois de o sprint começar a data de início já não é enviada
+      if (started) delete body.startDate
+      await onSave(body)
+      onClose()
+    } catch (e) {
+      if (e.field) setErrors({ [e.field]: e.message })
+      else notifyError(e.message)
+      setLoading(false)
+    }
+  }
+
+  return (
+    <Modal opened onClose={onClose} title={sprint ? `Editar ${sprint.name}` : 'Novo sprint'}>
+      <Stack>
+        <TextInput label="Nome" withAsterisk placeholder="Ex.: Sprint 16" value={form.name} error={errors.name} data-autofocus
+          onChange={(e) => set('name', e.currentTarget.value)} />
+        <Textarea label="Objetivo" autosize minRows={2} placeholder="O que a equipa quer entregar neste sprint"
+          value={form.goal} onChange={(e) => set('goal', e.currentTarget.value)} />
+        <Group grow align="flex-start">
+          <TextInput label="Início" withAsterisk type="date" value={form.startDate} error={errors.startDate} disabled={started}
+            description={started ? 'O sprint já começou.' : undefined}
+            onChange={(e) => set('startDate', e.currentTarget.value)} />
+          <TextInput label="Fim" withAsterisk type="date" value={form.endDate} error={errors.endDate}
+            onChange={(e) => set('endDate', e.currentTarget.value)} />
+        </Group>
+        <NumberInput label="Capacidade" withAsterisk suffix=" pts" min={1} allowDecimal={false} value={form.capacity}
+          error={errors.capacity} description="Story points que a equipa consegue fazer no sprint."
+          onChange={(v) => set('capacity', v)} />
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>Cancelar</Button>
+          <Button loading={loading} onClick={save}>{sprint ? 'Guardar' : 'Criar sprint'}</Button>
+        </Group>
+      </Stack>
+    </Modal>
+  )
+}
+
+function StartSprintModal({ sprint, onClose, onConfirm }) {
+  const [loading, setLoading] = useState(false)
+
+  async function confirm() {
+    setLoading(true)
+    try {
+      await onConfirm()
+      onClose()
+    } catch (e) {
+      notifyError(e.message, 'Não foi possível iniciar')
+      setLoading(false)
+    }
+  }
+
+  return (
+    <Modal opened onClose={onClose} title={`Iniciar ${sprint.name}`}>
+      <Stack>
+        <Text size="sm">
+          O sprint começa hoje em vez de {formatDate(sprint.start, false)} e termina na mesma a {formatDate(sprint.end, false)}.
+          Depois de começar, o Sprint Backlog já não pode ser alterado.
+        </Text>
+        {sprint.committed > sprint.capacity && (
+          <Alert color="red" variant="light" icon={<Icon name="warning" />}>
+            O sprint tem {sprint.committed} pontos para uma capacidade de {sprint.capacity}.
+          </Alert>
+        )}
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>Cancelar</Button>
+          <Button loading={loading} onClick={confirm}>Iniciar sprint</Button>
+        </Group>
+      </Stack>
+    </Modal>
+  )
+}
+
+function DeleteSprintModal({ sprint, onClose, onConfirm }) {
+  const [loading, setLoading] = useState(false)
+
+  async function confirm() {
+    setLoading(true)
+    try {
+      await onConfirm()
+      onClose()
+    } catch (e) {
+      notifyError(e.message, 'Não foi possível apagar')
+      setLoading(false)
+    }
+  }
+
+  return (
+    <Modal opened onClose={onClose} title={`Apagar ${sprint.name}`}>
+      <Stack>
+        <Text size="sm">
+          {sprint.committed > 0
+            ? `As funcionalidades do sprint (${sprint.committed} pts) voltam ao Product Backlog sem sprint.`
+            : 'O sprint ainda não tem funcionalidades.'} Esta ação não pode ser desfeita.
+        </Text>
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>Cancelar</Button>
+          <Button color="red" loading={loading} onClick={confirm}>Apagar sprint</Button>
+        </Group>
+      </Stack>
+    </Modal>
+  )
+}
+
+// Vista rápida do board, com as mesmas ações da página completa da funcionalidade
+function QuickFeature({ id, productId, role, base, onMove, onChanged }) {
+  const featurePath = `/products/${productId}/features/${id}`
+  const featureApi = useApi(featurePath)
+  const teamsApi = useApi(`/products/${productId}/teams`)
+  const membersApi = useApi(`/products/${productId}/members`)
+  const [updated, setUpdated] = useState(null)
+  const [teams, setTeams] = useState(null)
+
+  if (featureApi.loading || teamsApi.loading || membersApi.loading) return <PageLoader rows={1} />
+  const error = featureApi.error ?? teamsApi.error ?? membersApi.error
+  if (error) return <Text size="sm" c="red">{error.message}</Text>
+
+  const feature = updated ?? featureApi.data
+  const editable = !feature.archivedAt
+
+  // guarda a resposta da API e atualiza o cartão no board
+  async function save(path, body) {
+    setUpdated(await api(`${featurePath}${path}`, { method: 'PATCH', body }))
+    onChanged()
+  }
+
+  return (
+    <Stack>
+      <Text fw={600} size="lg">{feature.title}</Text>
+      <FeatureProperties feature={feature} role={role} base={base} meId={getUser()?.id}
+        teams={teams ?? teamsApi.data} members={membersApi.data}
+        {...(editable ? {
+          onStatusChange: async (status) => { await onMove(feature, status); setUpdated(await api(featurePath)) },
+          onTeamChange: async (teamId, confirm) => {
+            await save('/team', { teamId, confirm })
+            setTeams(await api(`/products/${productId}/teams`))
+          },
+          onAssigneeChange: (assigneeId) => save('/assignee', { assigneeId }),
+          onEstimate: (storyPoints) => save('/estimate', { storyPoints }),
+        } : {})} />
+      <Button component={Link} to={`${base}/features/${id}`} variant="light" rightSection={<Icon name="arrow_forward" size={18} />}>
+        Abrir página completa
+      </Button>
+    </Stack>
+  )
+}
+
 export default function Sprints() {
-  const { role, base, product, productId } = useProduct()
-  const { data, loading } = useData((s) => ({ summary: s.sprintSummary }))
+  const { role, base, productId } = useProduct()
+  const [params, setParams] = useSearchParams()
   const sprintsApi = useApi(`/products/${productId}/sprints`)
 
   const boardApi = useApi(`/products/${productId}/board`)
@@ -278,33 +453,100 @@ export default function Sprints() {
   const [selected, setSelected] = useState(null)
   const [items, setItems] = useState(null)
   const [quick, setQuick] = useState(null)
+  // 'criar' | 'editar' | 'iniciar' | 'apagar'
+  const [modal, setModal] = useState(params.get('criar') === 'sprint' ? 'criar' : null)
 
-  if (loading || boardApi.loading || sprintsApi.loading) return <PageLoader rows={1} />
+  if (boardApi.loading || sprintsApi.loading) return <PageLoader rows={1} />
 
-  const isNew = product?.isNew
   const apiError = boardApi.error ?? sprintsApi.error
-  if (apiError && !isNew) {
+  if (apiError) {
     return (
       <Card>
         <Empty icon="error" title="Não foi possível carregar os sprints" description={apiError.message} />
       </Card>
     )
   }
-  const apiList = isNew ? [] : sprintsApi.data.map((s) => ({ ...s, id: String(s.id), state: STATE[s.state], start: s.startDate, end: s.endDate }))
+  const apiList = sprintsApi.data.map((s) => ({ ...s, id: String(s.id), state: STATE[s.state], start: s.startDate, end: s.endDate }))
   const list = sprints ?? apiList
   const sprint = list.find((s) => s.id === selected) ?? list.find((s) => s.state === 'ativo') ?? list[0]
-  const boardItems = items ?? (isNew ? [] : boardApi.data.features)
-  const myTeamName = boardItems.find((i) => i.teamId === boardApi.data?.myTeamId)?.teamName
+  const boardItems = items ?? boardApi.data.features
+  const canCreate = can(role, 'sprints')
+
+  function closeModal() {
+    setModal(null)
+    if (params.get('criar')) setParams({}, { replace: true })
+  }
+
+  async function reloadSprints(selectId) {
+    const fresh = await api(`/products/${productId}/sprints`)
+    setSprints(fresh.map((s) => ({ ...s, id: String(s.id), state: STATE[s.state], start: s.startDate, end: s.endDate })))
+    setSelected(selectId)
+  }
+
+  async function createSprint(form) {
+    const created = await api(`/products/${productId}/sprints`, { method: 'POST', body: form })
+    await reloadSprints(String(created.id))
+    notifySuccess(`${created.name} criado. Já podes planear as funcionalidades.`)
+  }
+
+  async function editSprint(form) {
+    const updated = await api(`/products/${productId}/sprints/${sprint.id}`, { method: 'PATCH', body: form })
+    await reloadSprints(String(updated.id))
+    notifySuccess(`${updated.name} atualizado.`)
+  }
+
+  async function startSprint() {
+    const started = await api(`/products/${productId}/sprints/${sprint.id}/start`, { method: 'POST' })
+    await reloadSprints(String(started.id))
+    notifySuccess(`${started.name} começou hoje. O board já está disponível.`)
+  }
+
+  async function deleteSprint() {
+    await api(`/products/${productId}/sprints/${sprint.id}`, { method: 'DELETE' })
+    await reloadSprints(null)
+    notifySuccess(`${sprint.name} apagado.`)
+  }
+
+  const actions = canCreate && (
+    <>
+      {sprint?.state === 'planeado' && (
+        <Button variant="default" leftSection={<Icon name="play_arrow" size={18} />} onClick={() => setModal('iniciar')}>
+          Iniciar sprint
+        </Button>
+      )}
+      {sprint && sprint.state !== 'concluido' && (
+        <Menu position="bottom-end" withinPortal>
+          <Menu.Target>
+            <ActionIcon variant="default" size="lg" aria-label="Mais ações do sprint"><Icon name="more_horiz" size={20} /></ActionIcon>
+          </Menu.Target>
+          <Menu.Dropdown>
+            <Menu.Item leftSection={<Icon name="edit" size={18} />} onClick={() => setModal('editar')}>Editar sprint</Menu.Item>
+            {sprint.state === 'planeado' && (
+              <Menu.Item color="red" leftSection={<Icon name="delete" size={18} />} onClick={() => setModal('apagar')}>Apagar sprint</Menu.Item>
+            )}
+          </Menu.Dropdown>
+        </Menu>
+      )}
+      <Button leftSection={<Icon name="add" size={18} />} onClick={() => setModal('criar')}>Novo sprint</Button>
+    </>
+  )
+  const modals = canCreate && (
+    <>
+      {modal === 'criar' && <SprintModal onClose={closeModal} onSave={createSprint} />}
+      {modal === 'editar' && sprint && <SprintModal key={sprint.id} sprint={sprint} onClose={closeModal} onSave={editSprint} />}
+      {modal === 'iniciar' && sprint && <StartSprintModal sprint={sprint} onClose={closeModal} onConfirm={startSprint} />}
+      {modal === 'apagar' && sprint && <DeleteSprintModal sprint={sprint} onClose={closeModal} onConfirm={deleteSprint} />}
+    </>
+  )
 
   function openQuick(item) {
-    setQuick({ ...item, team: item.teamName, assignee: item.assigneeId, canChangeStatus: item.canMove, sprint: sprint.name })
+    setQuick(item)
   }
 
   async function moveFeature(item, status) {
     try {
       const updated = await api(`/products/${productId}/features/${item.id}/status`, { method: 'PATCH', body: { status } })
       setItems(boardItems.map((i) => (i.id === item.id ? { ...i, status: updated.status } : i)))
-      if (quick?.id === item.id) setQuick({ ...quick, status: updated.status, allowedStatuses: updated.allowedStatuses })
       notifySuccess(`"${item.title}" passou para "${featureStatus[updated.status].label}". Registado com data e autor.`)
     } catch (error) {
       notifyError(error.message, error.status === 403 ? 'Acesso negado' : 'Não é possível mudar o estado')
@@ -314,10 +556,13 @@ export default function Sprints() {
   if (!sprint) {
     return (
       <>
-        <PageHeader title="Sprints" description="Iterações de trabalho da equipa, com objetivo, datas e capacidade." />
+        <PageHeader title="Sprints" description="Iterações de trabalho da equipa, com objetivo, datas e capacidade."
+          actions={actions} />
         <Card>
-          <Empty icon="view_kanban" title="Ainda não existem sprints" description="Os sprints deste produto vão aparecer aqui." />
+          <Empty icon="view_kanban" title="Ainda não existem sprints"
+            description={canCreate ? 'Cria o primeiro sprint para começar a planear.' : 'Os sprints são criados pelo Project Manager.'} />
         </Card>
+        {modals}
       </>
     )
   }
@@ -342,30 +587,24 @@ export default function Sprints() {
           </Group>
         }
         description={`${formatRange(sprint.start, sprint.end)} · Objetivo: ${sprint.goal || 'por definir'}`}
+        actions={actions}
       />
 
       {sprint.state === 'ativo' && (
-        <Board items={boardItems} myTeamName={myTeamName} onOpen={openQuick} onMove={moveFeature} />
+        <Board items={boardItems.filter((i) => String(i.sprintId) === sprint.id)} onOpen={openQuick} onMove={moveFeature} />
       )}
       {sprint.state === 'planeado' && (
         <Planning key={sprint.id} sprint={sprint} productId={productId} canPlan={can(role, 'sprintPlan')}
           onCommittedChange={(committed) => setSprints(list.map((s) => (s.id === sprint.id ? { ...s, committed } : s)))} />
       )}
-      {sprint.state === 'concluido' && <Summary sprint={sprint} summary={data.summary} base={base} />}
+      {sprint.state === 'concluido' && <Summary key={sprint.id} sprint={sprint} productId={productId} base={base} />}
 
       <Drawer opened={!!quick} onClose={() => setQuick(null)} position="right" size="md"
-        title={quick && <Text size="xs" c="dimmed" ff="monospace">{quick.id}</Text>}>
-        {quick && (
-          <Stack>
-            <Text fw={600} size="lg">{quick.title}</Text>
-            <FeatureProperties key={quick.id} feature={quick} role={role} base={base}
-              onChange={(f) => setQuick(f)} onStatusChange={(status) => moveFeature(quick, status)} />
-            <Button component={Link} to={`${base}/features/${quick.id}`} variant="light" rightSection={<Icon name="arrow_forward" size={18} />}>
-              Abrir página completa
-            </Button>
-          </Stack>
-        )}
+        title={quick && <Text size="xs" c="dimmed" ff="monospace">F-{quick.id}</Text>}>
+        {quick && <QuickFeature key={quick.id} id={quick.id} productId={productId} role={role} base={base} onMove={moveFeature}
+          onChanged={async () => setItems((await api(`/products/${productId}/board`)).features)} />}
       </Drawer>
+      {modals}
     </>
   )
 }

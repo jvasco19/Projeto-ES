@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import multer from 'multer';
 import { HttpError } from '../utils/HttpError.js';
-import { error } from 'node:console';
 
 // pasta onde ficam os ficheiros (relativamente à pasta backend)
 export const UPLOAD_DIR = path.resolve('uploads');
@@ -28,7 +27,7 @@ const upload = multer({
         if(ALLOWED_TYPES[file.mimetype])
             cb(null, true);
         else
-            cb(new HttpError(400, 'Formato não permitido.'));
+            cb(new HttpError(400, 'Formato não permitido. Usa PNG, JPG, PDF, DOCX ou TXT.', 'file'));
     },
 });
 
@@ -38,7 +37,7 @@ export function uploadAttachment(req, res, next) {
         if(err instanceof multer.MulterError && err.code == 'LIMIT_FILE_SIZE')
             return next(new HttpError(400, 'O ficheiro tem mais de 5 MB', 'file'));
         if (err instanceof multer.MulterError)
-            return next(new HttpError(400, 'Envia um unico ficheiro', ' file'));
+            return next(new HttpError(400, 'Envia um único ficheiro', 'file'));
 
         next(err);
     });

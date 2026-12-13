@@ -3,11 +3,15 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Alert, Anchor, Button, Card, Center, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core'
 import { Icon } from '../../components/Icon.jsx'
 import { Logo } from '../../components/ui.jsx'
-import { customerProducts, products } from '../../data/mockData.js'
-import { fakeRequest } from '../../data/useData.js'
 import { saveSession } from '../../lib/auth.js'
 import { api } from '../../lib/api.js'
-const emailPattern = /^\S+@\S+\.\S+$/
+import { useApi } from '../../data/useApi.js'
+// email com texto antes e depois do @, um ponto no domínio e sem espaços
+function isEmail(value) {
+  const at = value.indexOf('@')
+  const domain = value.slice(at + 1)
+  return !value.includes(' ') && at > 0 && at === value.lastIndexOf('@') && domain.indexOf('.') > 0 && !domain.endsWith('.')
+}
 
 function AuthFrame({ title, description, children, footer }) {
   return (
@@ -27,14 +31,14 @@ function AuthFrame({ title, description, children, footer }) {
   )
 }
 
-// Quando o utilizador chega pelo link de um produto, mostra para onde vai o pedido.
+// Quando o utilizador chega pelo link de um produto, mostra que produto vai seguir.
 function LinkContext({ next }) {
-  const id = next?.match(/^\/me\/new\/([^/]+)/)?.[1]
-  const product = [...products, ...customerProducts].find((p) => p.id === id)
+  const token = next?.startsWith('/r/') ? next.slice(3) : null
+  const { data: product } = useApi(token ? `/links/${encodeURIComponent(token)}` : null)
   if (!product) return null
   return (
-    <Alert variant="light" icon={<Icon name="link" />} title={`Pedido para ${product.name}`}>
-      Inicia sessão ou cria conta para enviares o teu pedido e acompanhares o estado.
+    <Alert variant="light" icon={<Icon name="link" />} title={`Seguir ${product.name}`}>
+      Inicia sessão ou cria conta para seguires o produto e enviares pedidos à equipa.
     </Alert>
   )
 }
@@ -71,7 +75,7 @@ export function Login() {
   function onSubmit(e) {
     e.preventDefault()
     const err = {}
-    if (!emailPattern.test(form.email)) err.email = 'Introduz um email válido'
+    if (!isEmail(form.email)) err.email = 'Introduz um email válido'
     if (!form.password) err.password = 'Introduz a palavra-passe'
     setErrors(err)
     if (!Object.keys(err).length) submit(form, setErrors)
@@ -110,7 +114,7 @@ export function Register() {
     e.preventDefault()
     const err = {}
     if (!form.name.trim()) err.name = 'Introduz o teu nome'
-    if (!emailPattern.test(form.email)) err.email = 'Introduz um email válido'
+    if (!isEmail(form.email)) err.email = 'Introduz um email válido'
     if (form.password.length < 8) err.password = 'A palavra-passe precisa de pelo menos 8 caracteres'
     setErrors(err)
     if (!Object.keys(err).length) submit(form, setErrors)
@@ -142,40 +146,15 @@ export function Register() {
 }
 
 export function Recover() {
-  const [email, setEmail] = useState('')
-  const [error, setError] = useState(null)
-  const [loading, setLoading] = useState(false)
-  const [sent, setSent] = useState(false)
-
-  async function onSubmit(e) {
-    e.preventDefault()
-    if (!emailPattern.test(email)) return setError('Introduz um email válido')
-    setError(null)
-    setLoading(true)
-    await fakeRequest()
-    setLoading(false)
-    setSent(true)
-  }
-
   return (
     <AuthFrame
       title="Recuperar palavra-passe"
-      description="Enviamos-te um link para definires uma nova palavra-passe."
+      description="O Workstream ainda não envia emails, por isso não é possível recuperar a palavra-passe sozinho."
       footer={<Anchor component={Link} to="/login">Voltar a entrar</Anchor>}
     >
-      {sent ? (
-        <Alert color="teal" icon={<Icon name="mark_email_read" />} title="Verifica o teu email">
-          Se existir uma conta associada a {email}, vais receber um link nos próximos minutos.
-        </Alert>
-      ) : (
-        <form onSubmit={onSubmit} noValidate>
-          <Stack>
-            <TextInput label="Email" type="email" autoComplete="email" value={email} error={error}
-              onChange={(e) => setEmail(e.currentTarget.value)} />
-            <Button type="submit" loading={loading} fullWidth>Enviar link</Button>
-          </Stack>
-        </form>
-      )}
+      <Alert color="stream" variant="light" icon={<Icon name="support_agent" />} title="Fala com a equipa">
+        Pede ajuda à equipa do produto que usas (o Project Manager) para recuperares o acesso à tua conta.
+      </Alert>
     </AuthFrame>
   )
 }

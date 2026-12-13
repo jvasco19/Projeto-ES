@@ -1,9 +1,12 @@
 import { HttpError } from '../../utils/HttpError.js';
 import * as ai from '../../ai/index.js';
 import * as repo from './features.repository.js';
+import { advanceRequestOfFeature } from '../requests/requests.repository.js';
+import { findMember } from '../members/members.repository.js';
 
 const FLOW = ['todo', 'in_progress', 'in_review', 'done'];
 const LABELS = { todo: 'Por fazer', in_progress: 'Em curso', in_review: 'Em revisão', done: 'Concluído' };
+const STORY_POINTS = [1, 2, 3, 5, 8, 13, 21, 34];
 
 function parseId(value, field) {
     const id = Number(value);
@@ -22,14 +25,23 @@ function nextStatus(status) {
     return FLOW[FLOW.indexOf(status) + 1] ?? null;
 }
 
-function canChange(role, myTeamId, feature) {
-    return role === 'developer' && feature.teamId !== null && feature.teamId === myTeamId;
+// mudam o estado os developers da equipa da funcionalidade e quem for o responsável por ela
+function canChange(role, myTeamId, feature, userId) {
+    const isAssignee = feature.assigneeId !== null && String(feature.assigneeId) === String(userId);
+    const isTeamDeveloper = role === 'developer' && feature.teamId !== null && feature.teamId === myTeamId;
+    return isAssignee || isTeamDeveloper;
 }
 
 async function findFeatureOr404(productId, rawFeatureId) {
     const featureId = parseId(rawFeatureId, 'featureId');
     const feature = await repo.findFeature(productId, featureId);
     if (!feature) throw new HttpError(404, 'Funcionalidade não encontrada');
+    return feature;
+}
+
+async function findActiveFeatureOr404(productId, rawFeatureId) {
+    const feature = await findFeatureOr404(productId, rawFeatureId);
+    if (feature.archivedAt) throw new HttpError(409, 'Esta funcionalidade está arquivada');
     return feature;
 }
 
@@ -47,7 +59,8 @@ export async function board(productId, userId, role) {
             teamName: f.teamName,
             assigneeId: f.assigneeId,
             assigneeName: f.assigneeName,
-            canMove: canChange(role, myTeamId, f),
+            sprintId: f.sprintId,
+            canMove: canChange(role, myTeamId, f, userId),
         })),
     };
 }
@@ -63,15 +76,22 @@ export async function detail(productId, userId, role, rawFeatureId) {
         description: feature.description,
         status: feature.status,
         storyPoints: feature.storyPoints,
+        impact: feature.impact,
+        effort: feature.effort,
         teamId: feature.teamId,
         teamName: feature.teamName,
         assigneeId: feature.assigneeId,
         assigneeName: feature.assigneeName,
+        releaseId: feature.releaseId,
         releaseName: feature.releaseName,
         releaseObjective: feature.releaseObjective,
+        sprintId: feature.sprintId,
+        sprintName: feature.sprintName,
+        createdAt: feature.createdAt,
+        archivedAt: feature.archivedAt,
         nextStatus: nextStatus(feature.status),
         allowedStatuses: allowedStatuses(feature.status),
-        canChangeStatus: canChange(role, myTeamId, feature),
+        canChangeStatus: canChange(role, myTeamId, feature, userId),
         statusLog,
         teamLog,
     };
@@ -80,10 +100,10 @@ export async function detail(productId, userId, role, rawFeatureId) {
 export async function changeStatus(productId, userId, role, rawFeatureId, data = {}) {
     const status = data.status;
     if (!FLOW.includes(status)) throw new HttpError(400, 'Escolhe um estado válido', 'status');
-    const feature = await findFeatureOr404(productId, rawFeatureId);
+    const feature = await findActiveFeatureOr404(productId, rawFeatureId);
     const myTeamId = await repo.findUserTeamId(productId, userId);
-    if (!canChange(role, myTeamId, feature)) {
-        throw new HttpError(403, 'Esta funcionalidade está atribuída a outra equipa');
+    if (!canChange(role, myTeamId, feature, userId)) {
+        throw new HttpError(403, 'Só os developers da equipa da funcionalidade e o responsável mudam o estado');
     }
     if (status === feature.status) {
         throw new HttpError(400, `A funcionalidade já está em "${LABELS[status]}"`, 'status');
@@ -97,12 +117,16 @@ export async function changeStatus(productId, userId, role, rawFeatureId, data =
     if (!changed) {
         throw new HttpError(409, 'O estado foi alterado por outra pessoa. Atualiza a página.');
     }
+    // quando a funcionalidade é concluída, o pedido de onde veio fica entregue
+    if (status === 'done') {
+        await advanceRequestOfFeature(feature.id, 'delivered', ['approved', 'planned'], userId);
+    }
     return detail(productId, userId, role, feature.id);
 }
 
 // o Project Manager atribui a funcionalidade a uma equipa (teamId null tira-a da equipa)
 export async function changeTeam(productId, userId, role, rawFeatureId, data = {}) {
-    const feature = await findFeatureOr404(productId, rawFeatureId);
+    const feature = await findActiveFeatureOr404(productId, rawFeatureId);
 
     let team = null;
     if (data.teamId !== null) {
@@ -160,7 +184,7 @@ export async function changePriority(productId, rawFeatureId, data = {}) {
     if (!hasImpact && !hasEffort) throw new HttpError(400, 'Indica o impacto ou o esforço', 'impact');
     const impact = hasImpact ? parseScore(data.impact, 'impact', 'O impacto') : undefined;
     const effort = hasEffort ? parseScore(data.effort, 'effort', 'O esforço') : undefined;
-    const feature = await findFeatureOr404(productId, rawFeatureId);
+    const feature = await findActiveFeatureOr404(productId, rawFeatureId);
     await repo.updatePriority(
         productId,
         feature.id,
@@ -175,13 +199,84 @@ export async function changePosition(productId, rawFeatureId, data = {}) {
     if (!Number.isInteger(position) || position < 1) {
         throw new HttpError(400, 'A posição tem de ser um número inteiro maior que 0', 'position');
     }
-    const feature = await findFeatureOr404(productId, rawFeatureId);
+    const feature = await findActiveFeatureOr404(productId, rawFeatureId);
     const ids = await repo.findBacklogIds(productId);
     const order = ids.filter((id) => id !== feature.id);
     const index = Math.min(position, ids.length) - 1;
     order.splice(index, 0, feature.id);
     await repo.saveBacklogOrder(order);
     return repo.findBacklog(productId);
+}
+
+export async function update(productId, userId, role, rawFeatureId, data = {}) {
+    const title = typeof data.title === 'string' ? data.title.trim() : '';
+    if (!title) throw new HttpError(400, 'Indica o título da funcionalidade', 'title');
+    const description = typeof data.description === 'string' && data.description.trim()
+        ? data.description.trim()
+        : null;
+    const feature = await findActiveFeatureOr404(productId, rawFeatureId);
+    await repo.updateDetails(feature.id, title, description);
+    return detail(productId, userId, role, feature.id);
+}
+
+export async function archive(productId, userId, rawFeatureId) {
+    const feature = await findActiveFeatureOr404(productId, rawFeatureId);
+    await repo.archive(feature.id, userId);
+}
+
+async function checkAssignee(productId, userId, role, feature, assigneeId) {
+    if (role === 'project_manager') {
+        if (assigneeId === null) return;
+        if (feature.teamId === null) {
+            throw new HttpError(400, 'Atribui primeiro a funcionalidade a uma equipa', 'assigneeId');
+        }
+        const member = await findMember(productId, assigneeId);
+        if (!member || Number(member.teamId) !== Number(feature.teamId)) {
+            throw new HttpError(400, `Escolhe uma pessoa da equipa ${feature.teamName}`, 'assigneeId');
+        }
+        if (member.role !== 'developer') {
+            throw new HttpError(400, 'Só os developers podem ser responsáveis por uma funcionalidade', 'assigneeId');
+        }
+        return;
+    }
+    if (assigneeId === null) {
+        if (Number(feature.assigneeId) !== userId) {
+            throw new HttpError(403, 'Só podes deixar de ser responsável de uma funcionalidade tua');
+        }
+        return;
+    }
+    if (assigneeId !== userId) throw new HttpError(403, 'Só te podes atribuir a ti próprio');
+    const myTeamId = await repo.findUserTeamId(productId, userId);
+    if (feature.teamId === null || Number(myTeamId) !== Number(feature.teamId)) {
+        throw new HttpError(403, 'Esta funcionalidade está atribuída a outra equipa');
+    }
+    if (feature.assigneeId !== null) {
+        throw new HttpError(409, `A funcionalidade já tem como responsável ${feature.assigneeName}`, 'assigneeId');
+    }
+}
+
+export async function changeAssignee(productId, userId, role, rawFeatureId, data = {}) {
+    if (data.assigneeId === undefined) throw new HttpError(400, 'Indica o responsável', 'assigneeId');
+    const assigneeId = data.assigneeId === null ? null : parseId(data.assigneeId, 'assigneeId');
+    const feature = await findActiveFeatureOr404(productId, rawFeatureId);
+    await checkAssignee(productId, userId, role, feature, assigneeId);
+    if (Number(assigneeId ?? 0) === Number(feature.assigneeId ?? 0)) {
+        const message = assigneeId === null ? 'A funcionalidade já está sem responsável' : `${feature.assigneeName} já é o responsável`;
+        throw new HttpError(400, message, 'assigneeId');
+    }
+    const changed = await repo.changeAssignee(feature.id, feature.assigneeId, assigneeId);
+    if (!changed) throw new HttpError(409, 'O responsável foi alterado por outra pessoa. Atualiza a página.');
+    return detail(productId, userId, role, feature.id);
+}
+
+export async function changeEstimate(productId, userId, role, rawFeatureId, data = {}) {
+    const storyPoints = data.storyPoints ?? null;
+    if (storyPoints !== null && !STORY_POINTS.includes(storyPoints)) {
+        throw new HttpError(400, `Os story points têm de ser um destes valores: ${STORY_POINTS.join(', ')}`, 'storyPoints');
+    }
+    const feature = await findActiveFeatureOr404(productId, rawFeatureId);
+    await repo.changeEstimate(feature.id, storyPoints);
+    return detail(productId, userId, role, feature.id);
 }
 
 function validScore(value) {

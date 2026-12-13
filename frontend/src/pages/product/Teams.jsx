@@ -138,7 +138,8 @@ function MilestoneModal({ milestone, onClose, onSave }) {
 function TeamCard({ team, members, canManage, onEdit, onDelete, onAdd, onRemove }) {
   const ratio = team.capacity > 0 ? team.load / team.capacity : 0
   const full = team.capacity > 0 && team.load >= team.capacity
-  const outside = members.filter((m) => m.teamId !== team.id)
+  // as equipas são de developers
+  const outside = members.filter((m) => m.role === 'developer' && m.teamId !== team.id)
   return (
     <Card>
       <Group justify="space-between" wrap="nowrap">
@@ -223,6 +224,8 @@ export default function Teams() {
   }
 
   const canManage = can(role, 'teams')
+  const canInvite = can(role, 'invite')
+  const canMilestones = can(role, 'milestones')
   const myId = String(getUser()?.id ?? '')
   const memberList = members ?? membersApi.data
   // As pessoas de cada equipa vêm da lista de membros (teamId), para os dois separadores mostrarem o mesmo
@@ -268,10 +271,10 @@ export default function Teams() {
       <PageHeader
         title="Equipas"
         description="Quem trabalha no produto, com que papel e em que equipa. As funcionalidades são atribuídas a uma equipa e, dentro dela, a um developer."
-        actions={canManage && (
+        actions={(canManage || canInvite) && (
           <>
-            <Button variant="default" leftSection={<Icon name="group_add" size={18} />} onClick={() => setModal('equipa')}>Nova equipa</Button>
-            <Button leftSection={<Icon name="person_add" size={18} />} onClick={() => setModal('convite')}>Convidar</Button>
+            {canManage && <Button variant="default" leftSection={<Icon name="group_add" size={18} />} onClick={() => setModal('equipa')}>Nova equipa</Button>}
+            {canInvite && <Button leftSection={<Icon name="person_add" size={18} />} onClick={() => setModal('convite')}>Convidar</Button>}
           </>
         )}
       />
@@ -368,7 +371,7 @@ export default function Teams() {
 
         <Tabs.Panel value="milestones">
           <Card padding={0}>
-            {canManage && (
+            {canMilestones && (
               <Group justify="flex-end" p="md">
                 <Button size="xs" leftSection={<Icon name="add" size={16} />} onClick={() => setModal('milestone')}>Nova milestone</Button>
               </Group>
@@ -378,14 +381,14 @@ export default function Teams() {
             ) : (
               <Table verticalSpacing="sm">
                 <Table.Thead>
-                  <Table.Tr><Table.Th>Milestone</Table.Th><Table.Th w={180}>Data de entrega</Table.Th>{canManage && <Table.Th w={50} />}</Table.Tr>
+                  <Table.Tr><Table.Th>Milestone</Table.Th><Table.Th w={180}>Data de entrega</Table.Th>{canMilestones && <Table.Th w={50} />}</Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>
                   {milestoneList.map((ms) => (
                     <Table.Tr key={ms.id}>
                       <Table.Td><Text size="sm">{ms.name}</Text></Table.Td>
                       <Table.Td><Text size="sm">{formatDate(ms.dueDate)}</Text></Table.Td>
-                      {canManage && (
+                      {canMilestones && (
                         <Table.Td>
                           <Menu position="bottom-end">
                             <Menu.Target><ActionIcon variant="subtle" color="gray" aria-label={`Ações da milestone ${ms.name}`}><Icon name="more_vert" size={18} /></ActionIcon></Menu.Target>
@@ -419,7 +422,7 @@ export default function Teams() {
             notifySuccess(`${member.name} foi adicionado ao produto.`)
           }} />
       )}
-      {modal === 'milestone' && (
+      {modal === 'milestone' && canMilestones && (
         <MilestoneModal onClose={closeModal}
           onSave={async (form) => {
             await api(`/products/${productId}/milestones`, { method: 'POST', body: form })

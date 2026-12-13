@@ -2,17 +2,21 @@ import { Link } from 'react-router-dom'
 import { BarChart, LineChart } from '@mantine/charts'
 import { Alert, Anchor, Badge, Card, Group, Progress, SimpleGrid, Stack, Text } from '@mantine/core'
 import { Icon } from '../../components/Icon.jsx'
+import { ProductLinkButton } from '../../components/ProductLinkButton.jsx'
 import { ChartCard, Empty, PageHeader, PageLoader, StatCard } from '../../components/ui.jsx'
 import { useApi } from '../../data/useApi.js'
 import { formatDate, formatRange } from '../../lib/format.js'
 import { useProduct } from '../../lib/useProduct.js'
 
 export default function Overview() {
-  const { base, productId } = useProduct()
+  const { base, product, productId } = useProduct()
   const { data, loading, error } = useApi(`/products/${productId}/progress`)
 
   if (loading) return <PageLoader rows={3} />
-  const header = <PageHeader title="Progresso" description="Progresso de cada funcionalidade, velocity dos sprints e burn-down do sprint atual." />
+  const header = (
+    <PageHeader title="Progresso" description="Progresso de cada funcionalidade, velocity dos sprints e burn-down do sprint atual."
+      actions={<ProductLinkButton product={product} />} />
+  )
   if (error) {
     return (
       <>

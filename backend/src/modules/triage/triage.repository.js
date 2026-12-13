@@ -37,7 +37,7 @@ export async function findRequests(productId, requestId = null) {
 // dados minimos de um pedido do produto para as validacoes
 export async function findRequest(productId, requestId) {
     const { rows } = await query(
-        `SELECT id, title, description, status
+        `SELECT id, product_id AS "productId", title, description, status
            FROM feature_requests
           WHERE id = $1 AND product_id = $2`,
         [requestId, productId]
@@ -96,6 +96,39 @@ export async function changeStatus(requestId, fromStatus, toStatus, userId, reje
              VALUES ($1, $2, $3, $4)`,
             [requestId, fromStatus, toStatus, userId]
         );
+    });
+}
+
+// aprova o pedido e põe-no no fim do Product Backlog como funcionalidade ligada ao pedido
+export async function approve(request, userId) {
+    return transaction(async (client) => {
+        await client.query(
+            `UPDATE feature_requests
+                SET status = 'approved', rejection_reason = NULL, updated_at = now()
+              WHERE id = $1`,
+            [request.id]
+        );
+        await client.query(
+            `INSERT INTO request_status_changes (request_id, from_status, to_status, changed_by)
+             VALUES ($1, $2, 'approved', $3)`,
+            [request.id, request.status, userId]
+        );
+        // se o pedido já tem uma funcionalidade ligada, não se cria outra
+        const { rows } = await client.query(
+            `INSERT INTO features (product_id, request_id, title, description, backlog_position)
+             SELECT $1, $2, $3, $4,
+                    (SELECT COALESCE(MAX(backlog_position), 0) + 1 FROM features WHERE product_id = $1)
+              WHERE NOT EXISTS (SELECT 1 FROM features WHERE request_id = $2)
+             RETURNING id`,
+            [request.productId, request.id, request.title, request.description]
+        );
+        if (rows[0]) {
+            await client.query(
+                `INSERT INTO feature_status_changes (feature_id, from_status, to_status, changed_by)
+                 VALUES ($1, NULL, 'todo', $2)`,
+                [rows[0].id, userId]
+            );
+        }
     });
 }
 

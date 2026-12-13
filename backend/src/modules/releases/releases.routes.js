@@ -19,10 +19,28 @@ releasesRouter.get('/products/:productId/releases',
     controller.list
 );
 
+releasesRouter.post('/products/:productId/releases',
+    requireAuth,
+    requireRole('project_manager'),
+    controller.create
+);
+
 releasesRouter.get('/products/:productId/releases/:releaseId',
     requireAuth,
     requireRole(...TEAM_ROLES),
     controller.detail
+);
+
+releasesRouter.patch('/products/:productId/releases/:releaseId',
+    requireAuth,
+    requireRole('project_manager'),
+    controller.update
+);
+
+releasesRouter.delete('/products/:productId/releases/:releaseId',
+    requireAuth,
+    requireRole('project_manager'),
+    controller.remove
 );
 
 releasesRouter.post('/products/:productId/releases/:releaseId/features',

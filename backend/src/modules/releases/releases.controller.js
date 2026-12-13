@@ -10,13 +10,28 @@ export async function list(req, res) {
     res.json(releases);
 }
 
+export async function create(req, res) {
+    const release = await service.create(req.member.productId, req.body);
+    res.status(201).json(release);
+}
+
+export async function update(req, res) {
+    const release = await service.update(req.member.productId, req.params.releaseId, req.body);
+    res.json(release);
+}
+
+export async function remove(req, res) {
+    await service.remove(req.member.productId, req.params.releaseId);
+    res.status(204).end();
+}
+
 export async function detail(req, res) {
     const release = await service.detail(req.member.productId, req.params.releaseId);
     res.json(release);
 }
 
 export async function addFeature(req, res) {
-    const release = await service.addFeature(req.member.productId, req.params.releaseId, req.body);
+    const release = await service.addFeature(req.member.productId, req.params.releaseId, req.body, req.user.id);
     res.json(release);
 }
 

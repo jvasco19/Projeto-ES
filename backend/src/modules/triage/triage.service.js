@@ -110,7 +110,7 @@ export async function approve(productId, rawRequestId, userId) {
     if (request.status !== 'in_review') {
         throw new HttpError(409, 'Só é possível aprovar um pedido que está em análise');
     }
-    await repo.changeStatus(request.id, 'in_review', 'approved', userId);
+    await repo.approve(request, userId);
     return getOne(productId, request.id);
 }
 
