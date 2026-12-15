@@ -2,9 +2,21 @@
 
 :root {
   --ws-surface: var(--mantine-color-body);
-  --ws-subtle: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-7));
-  --ws-border: light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-5));
-  --ws-muted: light-dark(var(--mantine-color-gray-7), var(--mantine-color-dark-1));
+  --ws-subtle: var(--mantine-color-gray-0);
+  --ws-border: var(--mantine-color-gray-3);
+  --ws-muted: var(--mantine-color-gray-7);
+  --ws-hover: var(--mantine-color-gray-1);
+  --ws-hero-glow: rgba(61, 95, 224, 0.14);
+  --ws-planned: var(--mantine-color-gray-5);
+}
+
+:root[data-mantine-color-scheme='dark'] {
+  --ws-subtle: var(--mantine-color-dark-7);
+  --ws-border: var(--mantine-color-dark-5);
+  --ws-muted: var(--mantine-color-dark-1);
+  --ws-hover: var(--mantine-color-dark-6);
+  --ws-hero-glow: rgba(89, 119, 235, 0.22);
+  --ws-planned: var(--mantine-color-gray-6);
 }
 
 body {
@@ -91,7 +103,7 @@ p {
   position: relative;
   overflow: hidden;
   background:
-    radial-gradient(60rem 30rem at 50% -10%, light-dark(rgba(61, 95, 224, 0.14), rgba(89, 119, 235, 0.22)), transparent 70%),
+    radial-gradient(60rem 30rem at 50% -10%, var(--ws-hero-glow), transparent 70%),
     var(--mantine-color-body);
 }
 
@@ -224,7 +236,7 @@ p {
 }
 
 .rm-release[data-status='planeada'] {
-  --rm-accent: light-dark(var(--mantine-color-gray-5), var(--mantine-color-gray-6));
+  --rm-accent: var(--ws-planned);
 }
 
 .rm-release[data-status='concluida'] {
@@ -273,7 +285,7 @@ p {
 }
 
 .rm-release-head:hover {
-  background: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6));
+  background: var(--ws-hover);
 }
 
 .rm-release-handle {
