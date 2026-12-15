@@ -63,6 +63,8 @@ describe('Quem mexe no cartão', () => {
 
         featureId = (await as(pm).post(`${base}/features`).send({ title: 'Exportar PDF', description: 'x' })).body.id;
         await as(projectManager).patch(`${base}/features/${featureId}/team`).send({ teamId });
+        // sem story points não sai de Por fazer
+        await as(developer).patch(`${base}/features/${featureId}/estimate`).send({ storyPoints: 3 });
     });
 
     it('só um developer pode ser responsável por uma funcionalidade', async () => {

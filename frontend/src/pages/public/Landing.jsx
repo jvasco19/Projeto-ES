@@ -1,99 +1,32 @@
 import { Link } from 'react-router-dom'
-import { AreaChart } from '@mantine/charts'
-import { Avatar, Box, Button, Card, Container, Grid, Group, SimpleGrid, Stack, Text, Title } from '@mantine/core'
+import { Box, Button, Card, Container, Group, SimpleGrid, Stack, Text, ThemeIcon, Title } from '@mantine/core'
 import { Icon } from '../../components/Icon.jsx'
-import { Logo, StatusBadge } from '../../components/ui.jsx'
+import { Logo } from '../../components/ui.jsx'
 
-// Exemplo ilustrativo da página inicial (não são dados da aplicação)
-const demoBurndown = [
-  { dia: 1, real: 40, ideal: 40 }, { dia: 2, real: 37, ideal: 36 }, { dia: 3, real: 35, ideal: 32 },
-  { dia: 4, real: 30, ideal: 28 }, { dia: 5, real: 27, ideal: 24 }, { dia: 6, real: 22, ideal: 20 },
-]
-const demoBacklog = [
-  { id: 'F-1', title: 'Exportação de relatórios para Excel', status: 'in_progress' },
-  { id: 'F-2', title: 'Notificações por email', status: 'in_review' },
-  { id: 'F-3', title: 'Pesquisa global', status: 'done' },
+const highlights = [
+  { icon: 'forum', title: 'Ouvir quem usa o produto', text: 'As ideias e os pedidos ficam todos no mesmo sítio, em vez de espalhados por emails e conversas.' },
+  { icon: 'sort', title: 'Decidir o que vem primeiro', text: 'A equipa vê o que é mais pedido e escolhe com calma o que entra a seguir.' },
+  { icon: 'timeline', title: 'Planear com clareza', text: 'O trabalho é organizado em ciclos curtos, com datas e objetivos à vista de todos.' },
+  { icon: 'groups', title: 'Trabalhar em equipa', text: 'Cada pessoa sabe o que tem para fazer e em que ponto está o trabalho dos outros.' },
+  { icon: 'visibility', title: 'Mostrar o progresso', text: 'Quem fez o pedido acompanha o que está a acontecer, sem ter de perguntar.' },
+  { icon: 'lock', title: 'Cada um no seu lugar', text: 'Cada pessoa vê e altera só aquilo que lhe cabe.' },
 ]
 
-// Percurso de um pedido real, mostrado na pré-visualização do produto.
-const journey = [
-  { label: 'Pedido do cliente', detail: 'R-2190 · via link do produto', icon: 'inbox', done: true },
-  { label: 'Aprovado e priorizado', detail: 'Impacto 8 · Esforço 3', icon: 'check_circle', done: true },
-  { label: 'User Story no Sprint 14', detail: '3 critérios de aceitação', icon: 'view_kanban', done: true },
-  { label: 'Release v3.0', detail: 'Prevista para 15 dez', icon: 'rocket_launch', done: false },
+const steps = [
+  { title: 'Cria a tua conta', text: 'Basta um email e uma palavra-passe.' },
+  { title: 'Junta a equipa', text: 'Cria um produto e convida quem vai trabalhar nele.' },
+  { title: 'Começa a receber ideias', text: 'Partilha o produto e acompanha tudo a partir daqui.' },
 ]
 
-function ProductPreview() {
+function Section({ title, description, children }) {
   return (
-    <div className="hero-window">
-      <Group gap={6} px="md" py={10} style={{ borderBottom: '1px solid var(--ws-border)', background: 'var(--ws-subtle)' }}>
-        {['#ff5f57', '#febc2e', '#28c840'].map((c) => (
-          <span key={c} style={{ width: 10, height: 10, borderRadius: 99, background: c, opacity: 0.8 }} />
-        ))}
-        <Text size="xs" c="dimmed" ml="sm">Atlas CRM · Visão geral</Text>
-      </Group>
-
-      <Box p={{ base: 'md', sm: 'lg' }}>
-        <Grid gutter="lg">
-          <Grid.Col span={{ base: 12, md: 5 }}>
-          {/* Percurso do pedido: a funcionalidade principal */}
-          <Card padding="md" h="100%">
-            <Text size="sm" fw={600}>Exportar relatórios para Excel</Text>
-            <Text size="xs" c="dimmed" mb="md">Pedido de Carlos Mendes · 41 votos</Text>
-            <Stack gap={14}>
-              {journey.map((step, i) => (
-                <Group key={step.label} gap="sm" wrap="nowrap" className="hero-float" style={{ animationDelay: `${500 + i * 160}ms` }}>
-                  <Avatar size={30} radius="xl" color={step.done ? 'stream' : 'gray'} variant={step.done ? 'filled' : 'light'}>
-                    <Icon name={step.icon} size={17} />
-                  </Avatar>
-                  <div>
-                    <Text size="sm" fw={500}>{step.label}</Text>
-                    <Text size="xs" c="dimmed">{step.detail}</Text>
-                  </div>
-                </Group>
-              ))}
-            </Stack>
-          </Card>
-          </Grid.Col>
-
-          <Grid.Col span={{ base: 12, md: 7 }}>
-          <Stack gap="lg">
-            <Card padding="md">
-              <Group justify="space-between" mb={4}>
-                <Text size="sm" fw={600}>Burn-down · Sprint 14</Text>
-                <Text size="xs" c="dimmed">6 dias restantes</Text>
-              </Group>
-              <AreaChart
-                h={120}
-                data={demoBurndown}
-                dataKey="dia"
-                series={[{ name: 'real', label: 'Real', color: 'stream.6' }, { name: 'ideal', label: 'Ideal', color: 'gray.5' }]}
-                curveType="monotone"
-                withXAxis={false}
-                withYAxis={false}
-                gridAxis="none"
-                withDots={false}
-                withTooltip={false}
-                fillOpacity={0.15}
-              />
-            </Card>
-            <Card padding={0}>
-              {demoBacklog.map((f, i) => (
-                <Group key={f.id} justify="space-between" px="md" py={10} wrap="nowrap"
-                  style={{ borderTop: i ? '1px solid var(--ws-border)' : 0 }}>
-                  <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
-                    <Text size="xs" c="dimmed" ff="monospace">{f.id}</Text>
-                    <Text size="sm" truncate>{f.title}</Text>
-                  </Group>
-                  <StatusBadge status={f.status} kind="feature" size="sm" />
-                </Group>
-              ))}
-            </Card>
-          </Stack>
-          </Grid.Col>
-        </Grid>
-      </Box>
-    </div>
+    <Box component="section" mt={{ base: 64, sm: 96 }}>
+      <Stack align="center" ta="center" gap={8} mb="xl">
+        <Title order={2} fz={{ base: 26, sm: 32 }} style={{ letterSpacing: '-0.02em' }}>{title}</Title>
+        {description && <Text c="dimmed" maw={560}>{description}</Text>}
+      </Stack>
+      {children}
+    </Box>
   )
 }
 
@@ -130,23 +63,50 @@ export default function Landing() {
           </Group>
         </Stack>
 
-        <ProductPreview />
+        <Section title="Tudo o que a equipa precisa" description="Do primeiro pedido até à entrega, sem trocar de ferramenta.">
+          <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="md">
+            {highlights.map((item, i) => (
+              <Card key={item.title} className="hero-float" style={{ animationDelay: `${i * 60}ms` }}>
+                <ThemeIcon variant="light" size={36} radius="md" mb="sm">
+                  <Icon name={item.icon} size={20} />
+                </ThemeIcon>
+                <Text fw={600} mb={4}>{item.title}</Text>
+                <Text size="sm" c="dimmed">{item.text}</Text>
+              </Card>
+            ))}
+          </SimpleGrid>
+        </Section>
 
-        <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="xl" mt={56} mb="xl">
-          {[
-            { icon: 'how_to_vote', title: 'Pedidos sem duplicados', text: 'Antes de submeter, o cliente pesquisa e vota nos pedidos que já existem.' },
-            { icon: 'auto_awesome', title: 'Prioridade com critério', text: 'Impacto, esforço e votos lado a lado, com sugestões de ordem assistidas por IA.' },
-            { icon: 'warning', title: 'Riscos antes de acontecerem', text: 'Alertas quando uma milestone perde ritmo ou um pedido fica parado.' },
-          ].map((f) => (
-            <Group key={f.title} align="flex-start" gap="md" wrap="nowrap">
-              <Icon name={f.icon} size={22} style={{ color: 'var(--mantine-color-stream-6)', marginTop: 2 }} />
-              <div>
-                <Text fw={600}>{f.title}</Text>
-                <Text size="sm" c="dimmed" mt={4}>{f.text}</Text>
-              </div>
+        <Section title="Começar é simples">
+          <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
+            {steps.map((step, i) => (
+              <Stack key={step.title} align="center" ta="center" gap={6}>
+                <ThemeIcon variant="filled" size={40} radius="xl">
+                  <Text fw={600}>{i + 1}</Text>
+                </ThemeIcon>
+                <Text fw={600} mt={4}>{step.title}</Text>
+                <Text size="sm" c="dimmed" maw={280}>{step.text}</Text>
+              </Stack>
+            ))}
+          </SimpleGrid>
+        </Section>
+
+        <Card mt={{ base: 64, sm: 96 }} p={{ base: 'lg', sm: 40 }}>
+          <Group justify="space-between" gap="lg">
+            <div>
+              <Title order={2} fz={{ base: 22, sm: 26 }}>Recebeste um link de um produto?</Title>
+              <Text c="dimmed" mt={6} maw={520}>
+                Cria conta ou entra, abre o link e passas a seguir o produto. A partir daí podes enviar pedidos e votar.
+              </Text>
+            </div>
+            <Group>
+              <Button component={Link} to="/register">Criar conta</Button>
+              <Button variant="default" component={Link} to="/login">Entrar</Button>
             </Group>
-          ))}
-        </SimpleGrid>
+          </Group>
+        </Card>
+
+        <Text size="xs" c="dimmed" ta="center" mt={48}>Workstream</Text>
       </Container>
     </main>
   )

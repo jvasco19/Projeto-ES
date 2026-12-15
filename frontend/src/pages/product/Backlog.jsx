@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -89,6 +89,9 @@ export default function Backlog() {
   const [params, setParams] = useSearchParams()
   const { role, base, productId } = useProduct()
   const backlogApi = useApi(`/products/${productId}/backlog`)
+  const canInvite = can(role, 'invite')
+  // só quem pode convidar precisa de saber se já há Product Manager
+  const membersApi = useApi(canInvite ? `/products/${productId}/members` : null)
   const [items, setItems] = useState(null)
   const [newOpened, newModal] = useDisclosure(params.get('criar') === 'funcionalidade')
   const [form, setForm] = useState({ title: '', description: '' })
@@ -99,7 +102,7 @@ export default function Backlog() {
   const [suggesting, setSuggesting] = useState(false)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
 
-  if (backlogApi.loading) return <PageLoader rows={1} />
+  if (backlogApi.loading || membersApi.loading) return <PageLoader rows={1} />
 
   if (backlogApi.error) {
     return (
@@ -111,6 +114,7 @@ export default function Backlog() {
 
   const list = items ?? backlogApi.data
   const canEdit = can(role, 'priority')
+  const hasProductManager = (membersApi.data ?? []).some((m) => m.role === 'product_manager')
   const myId = String(getUser()?.id ?? '')
   const teamNames = [...new Set(list.map((f) => f.teamName).filter(Boolean))]
   const releaseNames = [...new Set(list.map((f) => f.releaseName).filter(Boolean))]
@@ -239,9 +243,15 @@ export default function Backlog() {
               description="Cria a primeira funcionalidade ou aprova pedidos de clientes para os trazer para aqui.">
               <Button leftSection={<Icon name="add" size={18} />} onClick={openNew}>Nova funcionalidade</Button>
             </Empty>
+          ) : canInvite && !hasProductManager ? (
+            <Empty icon="format_list_numbered" title="O Product Backlog está vazio"
+              description="O backlog é criado pelo Product Manager e este produto ainda não tem nenhum. Convida um para a equipa.">
+              <Button component={Link} to={`${base}/teams?criar=convite&papel=product_manager`}
+                leftSection={<Icon name="person_add" size={18} />}>Convidar Product Manager</Button>
+            </Empty>
           ) : (
             <Empty icon="format_list_numbered" title="O Product Backlog está vazio"
-              description="O backlog é criado pelo Product Manager (Product Owner)." />
+              description="O backlog é criado pelo Product Manager"/>
           )
         ) : visible.length === 0 ? (
           <Empty icon="filter_alt_off" title="Nenhuma funcionalidade com estes filtros" />

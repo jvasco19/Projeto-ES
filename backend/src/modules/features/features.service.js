@@ -16,7 +16,9 @@ function parseId(value, field) {
     return id;
 }
 
-function allowedStatuses(status) {
+// uma funcionalidade sem story points pode estar no sprint mas não sai de Por fazer
+function allowedStatuses(status, storyPoints) {
+    if (status === 'todo' && !storyPoints) return [];
     const index = FLOW.indexOf(status);
     return FLOW.filter((s, i) => Math.abs(i - index) === 1);
 }
@@ -90,7 +92,7 @@ export async function detail(productId, userId, role, rawFeatureId) {
         createdAt: feature.createdAt,
         archivedAt: feature.archivedAt,
         nextStatus: nextStatus(feature.status),
-        allowedStatuses: allowedStatuses(feature.status),
+        allowedStatuses: allowedStatuses(feature.status, feature.storyPoints),
         canChangeStatus: canChange(role, myTeamId, feature, userId),
         statusLog,
         teamLog,
@@ -108,7 +110,10 @@ export async function changeStatus(productId, userId, role, rawFeatureId, data =
     if (status === feature.status) {
         throw new HttpError(400, `A funcionalidade já está em "${LABELS[status]}"`, 'status');
     }
-    const allowed = allowedStatuses(feature.status);
+    if (feature.status === 'todo' && !feature.storyPoints) {
+        throw new HttpError(400, 'Estima os story points antes de começar a funcionalidade', 'status');
+    }
+    const allowed = allowedStatuses(feature.status, feature.storyPoints);
     if (!allowed.includes(status)) {
         const options = allowed.map((s) => `"${LABELS[s]}"`).join(' ou ');
         throw new HttpError(400, `De "${LABELS[feature.status]}" só podes passar para ${options}`, 'status');

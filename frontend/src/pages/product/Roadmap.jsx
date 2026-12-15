@@ -218,7 +218,7 @@ function ReleaseModal({ release, milestones, onClose, onSave }) {
   return (
     <Modal opened onClose={onClose} title={release ? `Editar ${release.name}` : 'Nova release'}>
       <Stack>
-        <TextInput label="Nome" withAsterisk placeholder="Ex.: v3.3" value={form.name} error={errors.name} data-autofocus
+        <TextInput label="Nome" value={form.name} error={errors.name} data-autofocus
           onChange={(e) => set('name', e.currentTarget.value)} />
         <Textarea label="Objetivo" autosize minRows={2} placeholder="O que esta release traz aos clientes"
           value={form.objective} onChange={(e) => set('objective', e.currentTarget.value)} />

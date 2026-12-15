@@ -1,13 +1,21 @@
 import * as service from './auth.service.js'
+import { clearSessionCookie, setSessionCookie } from '../../utils/sessionCookie.js'
 
 export async function register(req, res) {
-    const result = await service.register(req.body);
-    res.status(201).json(result)
+    const {user, token} = await service.register(req.body);
+    setSessionCookie(req, res, token);
+    res.status(201).json({user})
 }
 
 export async function login(req, res) {
-    const result = await service.login(req.body);
-    res.json(result);
+    const {user, token} = await service.login(req.body);
+    setSessionCookie(req, res, token);
+    res.json({user});
+}
+
+export function logout(req, res) {
+    clearSessionCookie(req, res);
+    res.status(204).end();
 }
 
 export async function me(req, res){

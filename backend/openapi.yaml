@@ -74,7 +74,7 @@ paths:
   /auth/login:
     post:
       tags: [Autenticação]
-      summary: Inicia sessão e devolve um token
+      summary: Inicia sessão e guarda o token no cookie ws_session
       security: []
       requestBody:
         required: true
@@ -100,6 +100,15 @@ paths:
               example:
                 error: Email ou palavra-passe incorretos
                 field: null
+
+  /auth/logout:
+    post:
+      tags: [Autenticação]
+      summary: Termina a sessão e apaga o cookie ws_session
+      security: []
+      responses:
+        '204':
+          description: Sessão terminada
 
   /auth/me:
     get:
@@ -1178,7 +1187,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FeatureDetail'
         '400':
-          description: Estado inválido, igual ao atual, ou salto de estados
+          description: Estado inválido, igual ao atual, salto de estados ou funcionalidade sem story points a sair de Por fazer
           content:
             application/json:
               schema:
@@ -3304,13 +3313,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/SprintBacklog'
         '400':
-          description: Id inválido, funcionalidade concluída ou sem story points
+          description: Id inválido ou funcionalidade concluída
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               example:
-                error: Estima os story points da funcionalidade antes de a pores no sprint
+                error: Uma funcionalidade concluída não pode ir para um sprint
                 field: featureId
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -3857,16 +3866,17 @@ paths:
                 error: A release v2.5 já foi lançada. Já não podes mudar as funcionalidades.
                 field: null
 
-# Por defeito, todos os endpoints exigem o token
+# Por defeito, todos os endpoints exigem o cookie da sessão
 security:
-  - bearerAuth: []
+  - cookieAuth: []
 
 components:
   securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: ws_session
+      description: JWT num cookie HttpOnly, SameSite=Strict e Secure em HTTPS, criado no login e no registo
 
   parameters:
     ProductId:
@@ -4174,9 +4184,6 @@ components:
       properties:
         user:
           $ref: '#/components/schemas/User'
-        token:
-          type: string
-          description: JWT a enviar no cabeçalho Authorization (Bearer)
 
     MemberRole:
       type: string
@@ -5210,6 +5217,10 @@ components:
         authorName:
           type: string
           example: Ana Rodrigues
+        votes:
+          type: integer
+          description: Número de votos dos clientes
+          example: 3
         statusChangedAt:
           type: string
           format: date-time
