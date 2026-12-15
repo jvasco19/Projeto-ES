@@ -23,6 +23,15 @@ describe('Análise de pedidos', () => {
         expect(res.body.length).toBeGreaterThan(0);
     });
 
+    it('mostra o número real de votos de cada pedido', async () => {
+        const triage = await as(pm).get(base);
+        const publicList = await as(customer).get('/api/products/1/requests/public');
+        const inTriage = triage.body.find((r) => String(r.id) === '8');
+        const inPublic = publicList.body.find((r) => String(r.id) === '8');
+        expect(inPublic.votes).toBeGreaterThan(0);
+        expect(inTriage.votes).toBe(inPublic.votes);
+    });
+
     it('abrir um pedido submetido passa-o a em análise', async () => {
         const res = await as(pm).post(`${base}/${requestId}/review`);
         expect(res.status).toBe(200);

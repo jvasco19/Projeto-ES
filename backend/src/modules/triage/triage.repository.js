@@ -15,12 +15,13 @@ async function transaction(work) {
     }
 }
 
-// pedidos do produto com o autor e a data da ultima mudança de estado
+// pedidos do produto com o autor, os votos e a data da ultima mudança de estado
 export async function findRequests(productId, requestId = null) {
     const { rows } = await query(
         `SELECT r.id, r.title, r.description, r.status, r.category,
                 r.is_public AS "isPublic", r.rejection_reason AS "rejectionReason",
                 r.created_at AS "createdAt", u.name AS "authorName",
+                (SELECT COUNT(*) FROM request_votes v WHERE v.request_id = r.id)::int AS "votes",
                 COALESCE(
                     (SELECT MAX(c.changed_at) FROM request_status_changes c WHERE c.request_id = r.id),
                     r.created_at
