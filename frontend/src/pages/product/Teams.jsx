@@ -27,8 +27,8 @@ function showError(e, setFieldError) {
   else notifyError(e.message)
 }
 
-function InviteModal({ onClose, teams, onInvite }) {
-  const [form, setForm] = useState({ email: '', role: 'developer', teamId: null })
+function InviteModal({ onClose, teams, onInvite, initialRole = 'developer' }) {
+  const [form, setForm] = useState({ email: '', role: initialRole, teamId: null })
   const [errors, setErrors] = useState({})
   const [loading, setLoading] = useState(false)
 
@@ -209,6 +209,8 @@ export default function Teams() {
   const [members, setMembers] = useState(null)
   const [milestones, setMilestones] = useState(null)
   const [modal, setModal] = useState(params.get('criar') ?? null) // 'equipa' | 'convite' | 'milestone' | team
+  // o backlog vazio abre o convite já com o papel de Product Manager escolhido
+  const [inviteRole] = useState(roleLabels[params.get('papel')] ? params.get('papel') : 'developer')
   const [editingMilestone, setEditingMilestone] = useState(null)
   const [tab, setTab] = useState({ convite: 'membros', milestone: 'milestones' }[params.get('criar')] ?? 'equipas')
 
@@ -414,7 +416,7 @@ export default function Teams() {
       </Tabs>
 
       {modal === 'convite' && (
-        <InviteModal onClose={closeModal} teams={teamList}
+        <InviteModal onClose={closeModal} teams={teamList} initialRole={inviteRole}
           onInvite={async (form) => {
             const member = await api(`/products/${productId}/members`, { method: 'POST', body: form })
             await refresh()
