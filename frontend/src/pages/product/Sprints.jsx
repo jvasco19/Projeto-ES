@@ -145,6 +145,7 @@ function Planning({ sprint, productId, canPlan, onCommittedChange }) {
   const data = plan ?? planApi.data
   const percent = Math.min(100, Math.round((data.committed / data.capacity) * 100))
   const over = data.committed > data.capacity
+  const unestimated = data.features.filter((f) => !f.storyPoints).length
   const path = `/products/${productId}/sprints/${sprint.id}/features`
 
   async function add(feature, confirm = false) {
@@ -184,13 +185,18 @@ function Planning({ sprint, productId, canPlan, onCommittedChange }) {
               <Text size="sm" fw={600} c={over ? 'red' : undefined}>{data.committed} / {data.capacity} pts</Text>
             </Group>
             <Progress value={percent} color={over ? 'red' : percent > 85 ? 'yellow' : 'stream'} size="md" radius="xl" />
+            {unestimated > 0 && (
+              <Text size="xs" c="yellow">
+                {unestimated === 1 ? '1 funcionalidade por estimar' : `${unestimated} funcionalidades por estimar`}. Os pontos ainda não contam para a capacidade e só podem sair de Por fazer depois de estimadas.
+              </Text>
+            )}
           </Stack>
           {data.features.length === 0 && <Empty icon="playlist_add" title="Ainda sem funcionalidades" description="Adiciona trabalho a partir do Product Backlog." />}
           {data.features.map((f) => (
             <Group key={f.id} justify="space-between" px="md" py="sm" wrap="nowrap" style={{ borderTop: '1px solid var(--ws-border)' }}>
               <div style={{ minWidth: 0 }}>
                 <Text size="sm" fw={500}>{f.title}</Text>
-                <Text size="xs" c="dimmed">F-{f.id} · {f.storyPoints} pts{f.teamName ? ` · ${f.teamName}` : ''}</Text>
+                <Text size="xs" c="dimmed">F-{f.id} · {f.storyPoints ? `${f.storyPoints} pts` : 'por estimar'}{f.teamName ? ` · ${f.teamName}` : ''}</Text>
               </div>
               {canPlan && (
                 <Tooltip label="Retirar do sprint">
@@ -311,7 +317,7 @@ function SprintModal({ sprint, onClose, onSave }) {
   return (
     <Modal opened onClose={onClose} title={sprint ? `Editar ${sprint.name}` : 'Novo sprint'}>
       <Stack>
-        <TextInput label="Nome" withAsterisk placeholder="Ex.: Sprint 16" value={form.name} error={errors.name} data-autofocus
+        <TextInput label="Nome" value={form.name} error={errors.name} data-autofocus
           onChange={(e) => set('name', e.currentTarget.value)} />
         <Textarea label="Objetivo" autosize minRows={2} placeholder="O que a equipa quer entregar neste sprint"
           value={form.goal} onChange={(e) => set('goal', e.currentTarget.value)} />

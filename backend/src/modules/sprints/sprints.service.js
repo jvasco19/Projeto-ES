@@ -185,10 +185,8 @@ export async function addFeature(productId, rawSprintId, data = {}) {
     if (feature.status === 'done') {
         throw new HttpError(400, 'Uma funcionalidade concluída não pode ir para um sprint', 'featureId');
     }
-    if (!feature.storyPoints) {
-        throw new HttpError(400, 'Estima os story points da funcionalidade antes de a pores no sprint', 'featureId');
-    }
-    const total = sprint.committed + feature.storyPoints;
+    // pode entrar sem story points porque os developers estimam no planeamento do sprint
+    const total = sprint.committed + (feature.storyPoints ?? 0);
     if (total > sprint.capacity && data.confirm !== true) {
         throw new HttpError(409, `Com "${feature.title}" o ${sprint.name} fica com ${total} de ${sprint.capacity} pontos. Confirma para guardar mesmo assim.`, 'confirm');
     }

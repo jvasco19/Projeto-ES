@@ -70,6 +70,7 @@ describe('Percurso do pedido, da aprovação à entrega', () => {
     it('quando a funcionalidade é concluída, o cliente vê o pedido como entregue', async () => {
         const teams = (await as(projectManager).get(`${base}/teams`)).body;
         await as(projectManager).patch(`${base}/features/${featureId}/team`).send({ teamId: teams[0].id });
+        await as(developer).patch(`${base}/features/${featureId}/estimate`).send({ storyPoints: 3 });
         for (const status of ['in_progress', 'in_review', 'done']) {
             const res = await as(developer).patch(`${base}/features/${featureId}/status`).send({ status });
             expect(res.status).toBe(200);
