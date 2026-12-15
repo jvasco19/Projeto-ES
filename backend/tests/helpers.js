@@ -13,14 +13,19 @@ export const users = {
     otherCustomer: 'joao.pires@exemplo.pt',
 };
 
-export async function login(email) {
-    const res = await api.post('/api/auth/login').send({ email, password: 'password123' });
-    return res.body.token;
+// devolve o cookie da sessão que o login põe na resposta
+export function sessionCookie(res) {
+    return (res.headers['set-cookie'] ?? []).find((c) => c.startsWith('ws_session='))?.split(';')[0] ?? null;
 }
 
-// pedido autenticado: as(token).get('/api/...')
-export function as(token) {
-    const auth = (req) => req.set('Authorization', `Bearer ${token}`);
+export async function login(email) {
+    const res = await api.post('/api/auth/login').send({ email, password: 'password123' });
+    return sessionCookie(res);
+}
+
+// pedido autenticado: as(cookie).get('/api/...')
+export function as(cookie) {
+    const auth = (req) => req.set('Cookie', cookie);
     return {
         get: (url) => auth(api.get(url)),
         post: (url) => auth(api.post(url)),

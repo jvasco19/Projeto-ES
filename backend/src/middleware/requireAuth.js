@@ -1,10 +1,11 @@
 import jwt from 'jsonwebtoken';
 import { config } from '../config.js';
 import { HttpError } from '../utils/HttpError.js';
+import { readSessionCookie } from '../utils/sessionCookie.js';
 
 export function requireAuth(req, res, next){
-    const [type, token] = (req.headers.authorization ?? '').split(' ');
-    if(type !== 'Bearer' || !token){
+    const token = readSessionCookie(req);
+    if(!token){
         throw new HttpError(401, 'Autenticacao necessaria');
     }
 

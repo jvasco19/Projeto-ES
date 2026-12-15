@@ -1,4 +1,4 @@
-import { getToken, logout } from "./auth.js";
+import { clearSession, isLoggedIn } from "./auth.js";
 
 export class ApiError extends Error {
     constructor(status, message, field = null){
@@ -12,9 +12,6 @@ export async function api(path, {method = 'GET', body } = {}) {
     const isForm = body instanceof FormData;
     const headers = {};
     if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
-
-    const token = getToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
 
     let res;
     try {
@@ -31,8 +28,8 @@ export async function api(path, {method = 'GET', body } = {}) {
 
     if (!res.ok){
         const isAuthForm = path === '/auth/login' || path === '/auth/register';
-        if (res.status === 401 && token && !isAuthForm){
-            logout();
+        if (res.status === 401 && isLoggedIn() && !isAuthForm){
+            clearSession();
             window.location.assign('/login');
         }
         throw new ApiError(res.status, data?.error ?? 'Ocorreu um erro', data?.field ?? null);
@@ -45,10 +42,7 @@ export async function api(path, {method = 'GET', body } = {}) {
 export async function openAttachment(id, fileName) {
     const win = window.open('', '_blank');
     try {
-        const token = getToken();
-        const res = await fetch(`/api/attachments/${id}`, {
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
+        const res = await fetch(`/api/attachments/${id}`);
         if (!res.ok) {
             const data = await res.json().catch(() => null);
             throw new ApiError(res.status, data?.error ?? 'Não foi possível abrir o anexo');

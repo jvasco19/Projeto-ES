@@ -1,12 +1,45 @@
 import { describe, it, expect } from 'vitest';
-import { api, as, login, users } from './helpers.js';
+import { api, as, login, sessionCookie, users } from './helpers.js';
 
 describe('Autenticação', () => {
-    it('regista uma conta nova e devolve o token', async () => {
+    it('regista uma conta nova e abre a sessão num cookie', async () => {
         const res = await api.post('/api/auth/register')
             .send({ name: 'Conta Teste', email: 'conta.teste@exemplo.pt', password: 'password123' });
         expect(res.status).toBe(201);
-        expect(res.body.token).toBeTruthy();
+        expect(res.body.user.email).toBe('conta.teste@exemplo.pt');
+        expect(sessionCookie(res)).toBeTruthy();
+    });
+
+    it('guarda a sessão num cookie HttpOnly e não devolve o token no corpo', async () => {
+        const res = await api.post('/api/auth/login').send({ email: users.customer, password: 'password123' });
+        expect(res.status).toBe(200);
+        expect(res.body.token).toBeUndefined();
+        const cookie = res.headers['set-cookie'].find((c) => c.startsWith('ws_session='));
+        expect(cookie).toContain('HttpOnly');
+        expect(cookie).toContain('SameSite=Strict');
+        expect(cookie).toContain('Path=/api');
+    });
+
+    it('marca o cookie como Secure quando o pedido chega por HTTPS', async () => {
+        const res = await api.post('/api/auth/login')
+            .set('X-Forwarded-Proto', 'https')
+            .send({ email: users.customer, password: 'password123' });
+        const cookie = res.headers['set-cookie'].find((c) => c.startsWith('ws_session='));
+        expect(cookie).toContain('Secure');
+    });
+
+    it('termina a sessão e apaga o cookie', async () => {
+        const res = await as(await login(users.customer)).post('/api/auth/logout');
+        expect(res.status).toBe(204);
+        const cookie = res.headers['set-cookie'].find((c) => c.startsWith('ws_session='));
+        expect(cookie).toContain('Expires=Thu, 01 Jan 1970');
+    });
+
+    it('já não aceita o token no cabeçalho Authorization', async () => {
+        const cookie = await login(users.customer);
+        const token = cookie.slice('ws_session='.length);
+        const res = await api.get('/api/auth/me').set('Authorization', `Bearer ${token}`);
+        expect(res.status).toBe(401);
     });
 
     it('não regista duas contas com o mesmo email', async () => {

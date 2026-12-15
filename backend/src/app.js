@@ -24,6 +24,8 @@ import { metricsRouter } from './modules/metrics/metrics.routes.js';
 
 export const app = express();
 
+// no Render o HTTPS termina no proxy e assim o req.secure fica certo para o cookie da sessão
+app.set('trust proxy', 1);
 app.use(express.json());
 
 app.get('/api/health', (req, res) => {

@@ -343,7 +343,7 @@ export function AppLayout() {
                 </UnstyledButton>
               </Menu.Target>
               <Menu.Dropdown>
-                <Menu.Item color="red" leftSection={<Icon name="logout" size={18} />} onClick={() => { logout(); navigate('/') }}>
+                <Menu.Item color="red" leftSection={<Icon name="logout" size={18} />} onClick={async () => { await logout(); navigate('/') }}>
                   Terminar sessão
                 </Menu.Item>
               </Menu.Dropdown>
